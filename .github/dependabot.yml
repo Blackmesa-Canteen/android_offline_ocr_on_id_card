@@ -2,7 +2,10 @@ version: 2
 
 # Patch and minor updates are approved and auto-merged by dependabot-auto-merge.yml once the
 # required checks pass, except the dependencies that workflow holds for a human (AGP, Kotlin, the
-# Gradle wrapper, ONNX Runtime, OpenCV). Major updates always wait for a human.
+# Gradle wrapper, ONNX Runtime, OpenCV and its JavaCPP test build). Major updates always wait for a
+# human. ONNX Runtime, OpenCV and JavaCPP are also pinned by SHA-256 in
+# gradle/verification-metadata.xml, which Dependabot cannot update: their PRs fail CI until a human
+# adds the checksums (docs/dependency-verification.md).
 # The OCR models are not Gradle dependencies; Dependabot never sees them.
 # Rules for assistants and maintainers: AGENTS.md, "Dependency maintenance".
 
@@ -42,6 +45,7 @@ updates:
           - "gradle-wrapper"
           - "com.microsoft.onnxruntime*"
           - "org.opencv*"
+          - "org.bytedeco*"
         update-types:
           - minor
           - patch

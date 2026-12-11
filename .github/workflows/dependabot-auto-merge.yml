@@ -51,9 +51,11 @@ jobs:
           UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
           DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
           # Gradle dependencies that can change the build output or what the OCR computes: AGP,
-          # Kotlin, the Gradle wrapper, ONNX Runtime (runs the models) and OpenCV (prepares their
-          # input). Matched case-insensitively against each name Dependabot reports.
-          HELD_FOR_HUMAN: '^(com\.android\.|org\.jetbrains\.kotlin|gradle-wrapper$|com\.microsoft\.onnxruntime:|org\.opencv:)'
+          # Kotlin, the Gradle wrapper, ONNX Runtime (runs the models), OpenCV (prepares their
+          # input) and its JavaCPP build for the unit tests (org.bytedeco). The last three are also
+          # pinned in gradle/verification-metadata.xml. Matched case-insensitively against each name
+          # Dependabot reports.
+          HELD_FOR_HUMAN: '^(com\.android\.|org\.jetbrains\.kotlin|gradle-wrapper$|com\.microsoft\.onnxruntime:|org\.opencv:|org\.bytedeco:)'
         run: |
           set -euo pipefail
 
