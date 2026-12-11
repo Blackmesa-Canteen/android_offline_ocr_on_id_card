@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">身份证离线识别</string>
+
+    <string name="permission_title">相机权限</string>
+    <string name="permission_rationale">需要使用相机读取居民身份证人像面。画面仅在本机处理：不保存、不发送，应用也没有联网权限。</string>
+    <string name="permission_denied">本应用的相机权限已关闭。如需扫描证件，请在应用设置中允许使用相机。</string>
+    <string name="permission_grant">允许使用相机</string>
+    <string name="permission_open_settings">打开应用设置</string>
+
+    <string name="scan_hint">请将身份证人像面放入框内</string>
+    <string name="scan_progress">已识别 %1$d / %2$d 项</string>
+    <string name="scan_camera_unavailable">无法启动相机。</string>
+    <string name="torch_turn_on">打开手电筒</string>
+    <string name="torch_turn_off">关闭手电筒</string>
+
+    <string name="result_title">识别结果</string>
+    <string name="field_name">姓名</string>
+    <string name="field_gender">性别</string>
+    <string name="field_ethnicity">民族</string>
+    <string name="field_birth_date">出生日期</string>
+    <string name="field_address">住址</string>
+    <string name="field_id_number">公民身份号码</string>
+    <string name="field_missing">未识别</string>
+    <string name="gender_male">男</string>
+    <string name="gender_female">女</string>
+    <string name="id_number_show">显示身份证号码</string>
+    <string name="id_number_hide">隐藏身份证号码</string>
+    <string name="id_number_tap_to_show">点按显示完整号码</string>
+    <string name="id_number_tap_to_hide">点按隐藏号码</string>
+
+    <string name="warnings_title">请对照证件核对以下内容</string>
+    <string name="warning_gender_mismatch">印刷的性别与身份证号码不一致。</string>
+    <string name="warning_birth_date_mismatch">印刷的出生日期与身份证号码不一致。</string>
+    <string name="warning_id_number_invalid">身份证号码未能识别为有效号码。</string>
+    <string name="warning_id_number_corrected">身份证号码中的部分字符已被纠正（例如 O 改为 0）。</string>
+    <string name="warning_ethnicity_unrecognized">未能识别民族。</string>
+
+    <string name="scan_again">重新扫描</string>
+</resources>
