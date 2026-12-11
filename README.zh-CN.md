@@ -1,0 +1,61 @@
+# 安卓离线中国身份证识别
+
+[English](README.md) | 简体中文
+
+[![CI](https://img.shields.io/github/actions/workflow/status/Blackmesa-Canteen/android_offline_ocr_on_id_card/ci.yml?branch=main&label=CI)](https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/actions/workflows/ci.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/Blackmesa-Canteen/android_offline_ocr_on_id_card/codeql.yml?branch=main&label=CodeQL)](https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/badge)](https://scorecard.dev/viewer/?uri=github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+[![Kotlin 2.4](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)](gradle/libs.versions.toml)
+[![Android 8.0+ (API 26)](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/oreo)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-on--device-005CED?logo=onnx&logoColor=white)](https://onnxruntime.ai/)
+
+传统功夫机器视觉 + 轻量 OCR 模型，拒绝云端大模型，离线处理。
+
+对准身份证正面，读出姓名、性别、民族、出生日期、住址和公民身份号码。PoC 项目。
+
+- **不用大模型，不联网。** 图像处理用 OpenCV，文字检测和识别用两个 PP-OCRv5 模型，字段提取用
+  手写规则；app 没有 `INTERNET` 权限。[原理](docs/architecture.md#techniques-used-no-llm)（英文）
+- **隐私。** 相机画面和识别结果只在内存中，不写入存储或日志。
+- **可验证。** 模型按版本和 SHA-256 锁定；发布包附带校验和、SBOM 和构建来源证明。
+
+> **状态：** 1.0 重写中，尚未发布。旧版 0.x 会把相机画面存到公共存储，已撤下，见
+> [SECURITY.zh-CN.md](SECURITY.zh-CN.md#legacy-versions-0x)。
+
+## 安装
+
+Android 8.0+，`arm64-v8a`。1.0 发布后从
+[Releases](https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/releases) 下载，
+[校验方法](docs/verifying-releases.zh-CN.md)。
+
+## 构建
+
+JDK 21 和 Android SDK。首次构建会下载 OCR 模型并校验 SHA-256。
+
+```sh
+git clone https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card.git
+cd android_offline_ocr_on_id_card
+./gradlew check assembleDebug    # 和 CI 一致
+```
+
+详见 [docs/development.md](docs/development.md)（英文）。
+
+## 隐私
+
+只申请相机权限；无网络、无统计、无崩溃上报，关闭备份。全程 `FLAG_SECURE`，身份证号默认打码，
+离开 app 即清空结果。详见 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。
+
+## 用途
+
+技术验证，不是身份核验产品。用它处理他人证件时，请遵守当地法律。
+
+## AI 辅助开发
+
+代码和文档由维护者指导和审查，借助 Claude 编写。这指开发方式；app 运行时不用任何大模型。
+
+## 贡献与许可证
+
+见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)，AI 代理见 [AGENTS.md](AGENTS.md)（英文）。
+issue 和 PR 里请勿附身份证图片或号码。
+
+[MIT](LICENSE) 许可证 · [第三方组件](docs/third-party-notices.md) · [变更记录](CHANGELOG.md)

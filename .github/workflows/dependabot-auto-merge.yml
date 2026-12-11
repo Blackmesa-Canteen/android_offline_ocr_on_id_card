@@ -1,0 +1,116 @@
+name: Dependabot auto-merge
+
+# Approves Dependabot's patch and minor updates and turns on auto-merge (squash), so that GitHub
+# merges them once the required checks pass. Major updates, and updates of the Gradle dependencies
+# matched by HELD_FOR_HUMAN, get a comment and wait for the maintainer.
+#
+# Runs on pull_request (never pull_request_target) and does not check out the PR, so no code from
+# the PR runs here. fetch-metadata refuses PRs whose author or first commit is not a verified
+# Dependabot one; the step below also refuses PRs with any commit that is not.
+# Repository settings this needs: AGENTS.md, "Dependency maintenance".
+# Based on https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    branches: [main]
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  auto-merge:
+    name: Approve and auto-merge
+    # Only PRs opened by Dependabot. This checks the PR author, not github.actor, which is whoever
+    # pushed or re-ran; commits pushed by anyone else are caught in the step below.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.repository == 'Blackmesa-Canteen/android_offline_ocr_on_id_card'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # gh pr merge --auto
+      pull-requests: write # approve, comment
+    steps:
+      - name: Read Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      # Fails closed: anything that is not a recognised patch or minor update is left alone.
+      - name: Approve and enable auto-merge, or leave for a human
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+          ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
+          # Gradle dependencies that can change the build output or what the OCR computes: AGP,
+          # Kotlin, the Gradle wrapper, ONNX Runtime (runs the models) and OpenCV (prepares their
+          # input). Matched case-insensitively against each name Dependabot reports.
+          HELD_FOR_HUMAN: '^(com\.android\.|org\.jetbrains\.kotlin|gradle-wrapper$|com\.microsoft\.onnxruntime:|org\.opencv:)'
+        run: |
+          set -euo pipefail
+
+          leave() {
+            # Leave the PR to a human. Comment only when the PR is opened, not on every rebase.
+            echo "::notice::$1"
+            if [ "${EVENT_ACTION}" = "opened" ]; then
+              gh pr comment "${PR_URL}" --body "$1"
+            fi
+            exit 0
+          }
+
+          echo "Ecosystem: ${ECOSYSTEM:-?}; update type: ${UPDATE_TYPE:-?}; dependencies: ${DEPENDENCY_NAMES:-?}"
+
+          # Every commit must be Dependabot's own, signed one. If anyone else pushed to the branch,
+          # turn auto-merge off again (it may have been enabled for an earlier push).
+          foreign="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits?per_page=100" \
+            --jq '[.[] | select(.author.login != "dependabot[bot]" or .commit.verification.verified != true)] | length')"
+          if [ "${foreign}" != "0" ]; then
+            gh pr merge --disable-auto "${PR_URL}" || true
+            echo "::notice::${foreign} commit(s) not by Dependabot; auto-merge is off, a human has to merge."
+            exit 0
+          fi
+
+          case "${ECOSYSTEM}" in
+            gradle | github_actions) ;;
+            *) echo "::notice::No Dependabot metadata or an unexpected ecosystem; not auto-merged."; exit 0 ;;
+          esac
+
+          case "${UPDATE_TYPE}" in
+            version-update:semver-patch | version-update:semver-minor) ;;
+            version-update:semver-major) leave "Major update: not auto-merged. A maintainer has to review and merge it." ;;
+            *) echo "::notice::Unknown update type; not auto-merged."; exit 0 ;;
+          esac
+
+          if [ "${ECOSYSTEM}" = "gradle" ]; then
+            held="$(tr ',' '\n' <<< "${DEPENDENCY_NAMES}" | sed 's/^ *//; s/ *$//' \
+              | grep -iE "${HELD_FOR_HUMAN}" | paste -sd ' ' || true)"
+            if [ -n "${held}" ]; then
+              leave "Not auto-merged: ${held} can change the build output or the OCR results. A maintainer has to review and merge it (AGENTS.md, Dependency maintenance)."
+            fi
+          fi
+
+          # Auto-merge waits only for the checks that branch protection requires. Without them it
+          # would merge right after the approval, so refuse (and fail visibly) unless all three are
+          # required on main in the classic branch protection rule.
+          required="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" \
+            --jq '.protection.required_status_checks.contexts // [] | .[]')"
+          for check in "Test, lint, assemble" "Analyze (java-kotlin)" "Dependency review"; do
+            if ! grep -qxF "${check}" <<< "${required}"; then
+              echo "::error::\"${check}\" is not a required status check on main; auto-merge not enabled."
+              exit 1
+            fi
+          done
+
+          decision="$(gh pr view "${PR_URL}" --json reviewDecision --jq .reviewDecision)"
+          if [ "${decision}" != "APPROVED" ]; then
+            gh pr review --approve "${PR_URL}" --body "Patch or minor update: approved by the auto-merge workflow; merges after the required checks pass."
+          fi
+          gh pr merge --auto --squash "${PR_URL}"

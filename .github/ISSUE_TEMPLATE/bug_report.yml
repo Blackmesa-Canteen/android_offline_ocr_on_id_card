@@ -1,0 +1,74 @@
+name: Bug report / 报告 bug
+description: Something does not work as expected / 有功能没有按预期工作
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        > **Never attach a photo, screenshot, video or scan of an ID card** (real, your own,
+        > specimen or generated), and never paste a real name, address or ID number. Issues are
+        > public and cannot be fully deleted. Describe what was read wrongly in words, with made-up
+        > text (for example "the 3rd character of the name is read as 未 instead of 末").
+        >
+        > **绝不要附上身份证的照片、截图、视频或扫描件**（真实的、你自己的、样本或生成的都不行），
+        > 也绝不要贴真实的姓名、住址或身份证号。issue 是公开的，无法彻底删除。请用文字描述哪里读错了，
+        > 并使用编造的文字（例如"姓名的第 3 个字被读成了 未，应该是 末"）。
+
+        If the app wrote card data to storage, logs or anywhere else, that is a privacy problem:
+        report it privately instead (see SECURITY.md).
+
+        如果 app 把证件数据写进了存储、日志或其他任何地方，这属于隐私问题：请改为私下报告
+        （见 SECURITY.zh-CN.md）。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / 发生了什么？
+      description: >-
+        What did you do, what did you expect, and what happened instead? No personal data.
+        / 你做了什么，预期是什么，实际发生了什么？不要包含个人数据。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1. Open the app / 打开 app
+        2. Hold the card in the frame under '...' lighting / 在 '...' 光线下把证件放进取景框
+        3. See '...' / 看到 '...'
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version / app 版本
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version / 设备和 Android 版本
+      placeholder: "Pixel 8, Android 16"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages or logs (text only) / 错误信息或日志（仅限文本）
+      description: >-
+        Paste text, not screenshots. Check that it contains no recognised card text before
+        posting; if it does, stop and report it privately (SECURITY.md).
+        / 请粘贴文本，不要贴截图。发布前确认其中没有识别出的证件文字；如果有，请停下来改为私下报告（SECURITY.zh-CN.md）。
+      render: shell
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmations / 确认
+      options:
+        - label: >-
+            This report contains no image of an ID card and no real name, address or ID number.
+            / 本报告不包含任何身份证图片，也不包含真实的姓名、住址或身份证号。
+          required: true

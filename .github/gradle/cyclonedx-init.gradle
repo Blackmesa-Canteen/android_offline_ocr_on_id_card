@@ -1,0 +1,26 @@
+// Gradle init script used only by .github/workflows/release.yml to generate a CycloneDX SBOM
+// without touching the project's own build files:
+//   ./gradlew cyclonedxBom --init-script .github/gradle/cyclonedx-init.gradle
+// Documented by the plugin: https://github.com/CycloneDX/cyclonedx-gradle-plugin#apply-the-plugin-from-an-initialization-script
+// Dependabot cannot see this version; bump it by hand when updating the plugin.
+import org.cyclonedx.gradle.CyclonedxPlugin
+
+initscript {
+    repositories {
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath 'org.cyclonedx.bom:org.cyclonedx.bom.gradle.plugin:3.6.1'
+    }
+}
+
+rootProject {
+    apply plugin: CyclonedxPlugin
+
+    // Describe what ships in the release APK, not test or lint classpaths.
+    allprojects {
+        tasks.matching { it.name == 'cyclonedxDirectBom' }.configureEach {
+            includeConfigs = ['releaseRuntimeClasspath']
+        }
+    }
+}
