@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+The 1.0 rewrite, in progress. It shares no code with 0.x. Design:
+[docs/architecture.md](docs/architecture.md).
+
+### Changed
+
+- **Breaking:** rewritten in Kotlin with Jetpack Compose and CameraX. The package name is now
+  `io.github.blackmesacanteen.idcardocr`, so 1.0 installs as a new app; uninstall 0.x.
+- OCR engine: Paddle-Lite (no longer maintained) is replaced by ONNX Runtime with PaddleOCR's
+  PP-OCRv5 mobile detection and recognition models.
+- Image processing uses the official OpenCV 4.14.0 Java API from Maven Central. The app has no
+  C++ code of its own and needs no NDK.
+- Only `arm64-v8a` is built; minSdk is 26 (Android 8.0).
+- The OCR models are no longer committed. A Gradle task downloads them from revision-pinned
+  Hugging Face URLs and fails the build on a SHA-256 mismatch.
+
+### Security
+
+- Camera frames are no longer written to `DCIM/result.jpg`, and recognised text is no longer
+  logged. Frames, text and results stay in memory, in every build type.
+- No `INTERNET` permission, no storage permission, Android backup off, `FLAG_SECURE` on every
+  screen, ID number masked by default, result cleared when the app goes to the background.
+
+### Added
+
+- CI (unit tests, Android lint, debug build), CodeQL, dependency review, OpenSSF Scorecard and
+  Dependabot with auto-merge of patch and minor updates.
+- A manual release workflow: signed APK with a checked certificate, `SHA256SUMS.txt`, a CycloneDX
+  SBOM and a GitHub build provenance attestation, published as a draft release.
+- `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `AGENTS.md`, issue and pull request
+  templates, and `docs/` (architecture, development, third-party notices, verifying releases).
+
+### Removed
+
+- Paddle-Lite, the native C++ pipeline, the CMake build and the checked-in build outputs.
+
+## [0.2.0-alpha] - 2022-07-06 [YANKED]
+
+Withdrawn on 2026-12-11. This Paddle-Lite demo wrote every processed camera frame to
+`DCIM/result.jpg` on shared storage and logged the recognised text to logcat. If you installed
+it, uninstall it and delete `DCIM/result.jpg`. A sample ID card image was also removed from the
+git history. Details: [SECURITY.md](SECURITY.md#legacy-versions-0x).
+
+[Unreleased]: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/compare/v0.2.0-alpha...HEAD
+[0.2.0-alpha]: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/releases/tag/v0.2.0-alpha
