@@ -5,7 +5,8 @@ import java.time.Clock
 import java.time.DateTimeException
 import java.time.LocalDate
 import kotlin.math.abs
-import kotlin.math.min
+
+private typealias Row = TextRow
 
 /**
  * Turns the OCR lines of one frame of the card's front (photo) side into [IdCardFront].
@@ -47,7 +48,7 @@ public class IdCardFrontParser(
         val usable = lines.filter { line ->
             line.confidence >= minConfidence && line.text.any { it.isLetterOrDigit() }
         }
-        val rows = groupIntoRows(usable)
+        val rows = groupIntoRows(usable, ROW_TOLERANCE)
         if (rows.isEmpty()) return IdCardFront()
 
         val warnings = mutableSetOf<ParseWarning>()
@@ -102,50 +103,7 @@ public class IdCardFrontParser(
         )
     }
 
-    /**
-     * One visual row of text: lines sorted left to right.
-     *
-     * 视觉上的一行文本：其中的文本行按从左到右排序。
-     */
-    private class Row(val lines: List<TextLine>) {
-        /**
-         * The row's text with all whitespace removed.
-         *
-         * 去除所有空白后的行文本。
-         */
-        val text: String = lines.joinToString("") { line -> line.text.filterNot { it.isWhitespace() } }
-
-        /**
-         * The row's text with the boxes separated by one space.
-         *
-         * 各框之间以一个空格分隔的行文本。
-         */
-        val spacedText: String = lines.joinToString(" ") { it.text.trim() }
-        val minX: Float = lines.minOf { it.box.minX }
-        val maxX: Float = lines.maxOf { it.box.maxX }
-        val minY: Float = lines.minOf { it.box.minY }
-        val maxY: Float = lines.maxOf { it.box.maxY }
-        val height: Float = lines.maxOf { it.box.height }
-    }
-
     private class IdMatch(val rowIndex: Int, val idNumber: IdNumber?, val invalid: InvalidIdNumber? = null)
-
-    private fun groupIntoRows(lines: List<TextLine>): List<Row> {
-        val groups = mutableListOf<MutableList<TextLine>>()
-        for (line in lines.sortedBy { it.box.centerY }) {
-            val group = groups.lastOrNull()
-            if (group != null) {
-                val groupCenter = group.map { it.box.centerY }.average().toFloat()
-                val tolerance = ROW_TOLERANCE * min(line.box.height, group.minOf { it.box.height })
-                if (abs(line.box.centerY - groupCenter) <= tolerance) {
-                    group += line
-                    continue
-                }
-            }
-            groups += mutableListOf(line)
-        }
-        return groups.map { group -> Row(group.sortedBy { it.box.minX }) }
-    }
 
     /**
      * The bottom-most row holding a valid ID number. If there is none, the bottom-most row with
