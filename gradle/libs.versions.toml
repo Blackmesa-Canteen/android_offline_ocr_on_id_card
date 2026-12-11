@@ -26,7 +26,7 @@ asm = "9.6"
 onnxruntime = "1.32.0"
 # Official OpenCV Android SDK on Maven Central (Apache-2.0): Java API + native libraries.
 # Maven Central 上的官方 OpenCV Android SDK（Apache-2.0）：Java API + 原生库。
-opencv = "4.14.0"
+opencv = "5.1.0"
 # JVM unit tests only: OpenCV 4.14.0 and its official Java API built for linux-x86_64 by JavaCPP
 # Presets (Apache-2.0), because the Android AAR above ships Android .so files only.
 # 仅用于 JVM 单元测试：JavaCPP Presets 为 linux-x86_64 构建的 OpenCV 4.14.0 及其官方 Java API
