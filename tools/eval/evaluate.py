@@ -82,7 +82,7 @@ def selftest():
         p = "".join(rng.choice(list("abc"), rng.integers(1, 8)))
         t = "".join(rng.choice(list("abcd"), rng.integers(0, 12)))
         assert substring_distance(p, t) == _brute_substring_distance(p, t), (p, t)
-    assert gb11643_ok("11010519491231002X")
+    assert gb11643_ok("990101199001011230")
     print("selftest ok")
 
 
