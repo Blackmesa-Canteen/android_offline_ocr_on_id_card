@@ -8,6 +8,10 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.lifecycle.AndroidViewModel
 import io.github.blackmesacanteen.idcardocr.BuildConfig
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackField
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackPartialResult
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardSide
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardBack
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
 import io.github.blackmesacanteen.idcardocr.core.idcard.PartialResult
 import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
@@ -17,6 +21,7 @@ import io.github.blackmesacanteen.idcardocr.ppocr.OpenCvQualityGate
 import io.github.blackmesacanteen.idcardocr.scanner.FallbackCardRectifier
 import io.github.blackmesacanteen.idcardocr.scanner.FrameHint
 import io.github.blackmesacanteen.idcardocr.scanner.IdCardScanner
+import io.github.blackmesacanteen.idcardocr.scanner.ScanMode
 import io.github.blackmesacanteen.idcardocr.scanner.ScanProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +53,9 @@ sealed interface ScanUiState {
         val requiredFields: Int,
         val hint: FrameHint = FrameHint.NONE,
         val partial: PartialResult? = null,
+        val side: CardSide = CardSide.FRONT,
+        val backPartial: BackPartialResult? = null,
+        val frontDone: Boolean = false,
     ) : ScanUiState
 
     /**
@@ -58,7 +66,11 @@ sealed interface ScanUiState {
      * 识别结果；属于个人数据，只保存在内存中。扫描超时时设置 [incomplete]：此时 [card] 包含稳定值和
      * 领先的值，[IncompleteScan] 说明每个值的投票情况以及扫描未完成的原因。
      */
-    data class Result(val card: IdCardFront, val incomplete: IncompleteScan? = null) : ScanUiState
+    data class Result(
+        val card: IdCardFront?,
+        val incomplete: IncompleteScan? = null,
+        val back: IdCardBack? = null,
+    ) : ScanUiState
 
     /**
      * The OCR engine (models or native libraries) could not be loaded. Not retried by itself; the
@@ -300,18 +312,40 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             val current = _state.value
             if (generation.get() != frameGeneration || current !is ScanUiState.Scanning) return
             _state.value = when (progress) {
-                is ScanProgress.Complete -> ScanUiState.Result(progress.card)
-                is ScanProgress.InProgress -> ScanUiState.Scanning(
-                    stableFields = progress.stableFields.count { it in progress.required },
-                    requiredFields = progress.required.size,
-                    partial = progress.partial,
+                is ScanProgress.Complete -> ScanUiState.Result(progress.card, back = progress.back)
+                is ScanProgress.InProgress -> if (progress.side == CardSide.FRONT) {
+                    ScanUiState.Scanning(
+                        stableFields = progress.stableFields.count { it in progress.required },
+                        requiredFields = progress.required.size,
+                        partial = progress.partial,
+                        side = CardSide.FRONT,
+                        frontDone = false,
+                    )
+                } else {
+                    ScanUiState.Scanning(
+                        stableFields = progress.backStableFields.size,
+                        requiredFields = BackField.entries.size,
+                        side = CardSide.BACK,
+                        backPartial = progress.backPartial,
+                        frontDone = progress.completed.front != null,
+                    )
+                }
+                // One side is done: ask for the other one and start its progress from zero.
+                // 一面已完成：提示翻面，并从零开始另一面的进度。
+                is ScanProgress.SideComplete -> ScanUiState.Scanning(
+                    stableFields = 0,
+                    requiredFields = if (progress.next == CardSide.FRONT) VoteResult.REQUIRED_FIELDS.size else BackField.entries.size,
+                    hint = FrameHint.TURN_CARD,
+                    side = progress.next,
+                    frontDone = progress.completed.front != null,
                 )
                 // Keep the progress so far; only the hint changes.
                 // 保留目前的进度，只更新提示。
                 is ScanProgress.Rejected -> current.copy(hint = progress.hint)
                 is ScanProgress.TimedOut -> ScanUiState.Result(
-                    card = progress.partial.card,
+                    card = progress.completed.front ?: progress.partial.card.takeIf { progress.side == CardSide.FRONT },
                     incomplete = IncompleteScan.from(progress),
+                    back = progress.completed.back ?: progress.backPartial?.card,
                 )
             }
         }
@@ -403,6 +437,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
                 qualityGate = frameProbe.timed(gate),
                 timeoutMillis = SCAN_TIMEOUT_MILLIS,
                 motionGate = motion,
+                mode = ScanMode.BOTH,
             )
         } catch (e: Throwable) {
             // The engine holds the loaded models; do not leak it.

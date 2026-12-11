@@ -1,6 +1,12 @@
 package io.github.blackmesacanteen.idcardocr.scanner
 
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackField
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackFrameVoter
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackVoteResult
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardSide
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardSideDetector
 import io.github.blackmesacanteen.idcardocr.core.idcard.FrameVoter
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardBackParser
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
 import io.github.blackmesacanteen.idcardocr.core.idcard.PartialResult
@@ -24,8 +30,17 @@ import java.util.IdentityHashMap
  * 约定与 [IdCardScanner] 相同：单线程使用，从不写日志，只释放自己拥有的图像（不是输入帧的矫正
  * 图像）。
  *
- * @param timeoutNanos how long a scan may take from its first accepted frame; see
- *   [IdCardScanner]. / 一次扫描从第一帧被接受起可用的时长；见 [IdCardScanner]。
+ * With [ScanMode.BOTH] each frame goes to the parser and voter of the side it shows (told by
+ * [CardSideDetector]; a frame without labels counts for the side still needed, front first). A
+ * frame showing a side that is already done, or not wanted, is rejected with
+ * [FrameHint.TURN_CARD].
+ *
+ * 在 [ScanMode.BOTH] 下，每一帧交给它所显示那一面的解析器和投票器（由 [CardSideDetector] 判断；
+ * 没有标签的帧计入仍需读取的那一面，正面优先）。显示已完成或不需要那一面的帧以
+ * [FrameHint.TURN_CARD] 拒绝。
+ *
+ * @param timeoutNanos how long one side may take from its first accepted frame; see
+ *   [IdCardScanner]. / 每一面从第一帧被接受起可用的时长；见 [IdCardScanner]。
  * @param nanoTime a monotonic clock in nanoseconds; injectable for tests. / 以纳秒为单位的单调
  *   时钟；可在测试中注入。
  */
@@ -40,24 +55,36 @@ internal class ScanPipeline<I : Any>(
     closeables: List<AutoCloseable>,
     private val timeoutNanos: Long = Long.MAX_VALUE,
     private val nanoTime: () -> Long = System::nanoTime,
+    private val mode: ScanMode = ScanMode.FRONT,
+    private val backParser: IdCardBackParser = IdCardBackParser(),
+    private val backVoter: BackFrameVoter = BackFrameVoter(),
 ) : AutoCloseable {
     init {
         require(timeoutNanos > 0) { "timeout must be positive" }
     }
 
     /**
-     * When the first accepted frame of the current scan was read ([nanoTime]), or null before it.
+     * When the first accepted frame of the current side was read ([nanoTime]), or null before it.
      *
-     * 当前扫描第一帧被接受的时间（[nanoTime]）；在此之前为 null。
+     * 当前这一面第一帧被接受的时间（[nanoTime]）；在此之前为 null。
      */
     private var startedAt: Long? = null
 
     /**
-     * The last vote of the current scan, kept for [ScanProgress.TimedOut]; memory only.
+     * The last front and back votes of the current side, kept for live feedback and
+     * [ScanProgress.TimedOut]; memory only.
      *
-     * 当前扫描的最后一次投票，供 [ScanProgress.TimedOut] 使用；只在内存中。
+     * 当前这一面最后一次的正面和背面投票，用于实时反馈和 [ScanProgress.TimedOut]；只在内存中。
      */
-    private var lastVote: VoteResult? = null
+    private var lastFront: VoteResult? = null
+    private var lastBack: BackVoteResult? = null
+
+    /**
+     * The sides completed in the current scan; memory only.
+     *
+     * 当前扫描中已完成的面；只在内存中。
+     */
+    private var completed = ScanResult()
 
     /**
      * The ports to close, each once even if it fills several roles.
@@ -86,64 +113,113 @@ internal class ScanPipeline<I : Any>(
             if (!quality.accepted) return rejected(quality.hint)
             quality.sharpness to recognize(card)
         } finally {
-            // The frame stays the caller's; only a new image made by the rectifier is ours.
-            // 帧仍归调用方所有；只有矫正器新建的图像归我们所有。
             if (card !== frame) release(card)
         }
-        // The clock starts when OCR has run on the first accepted frame.
-        // 第一帧被接受并完成 OCR 后开始计时。
+        val side = sideFor(CardSideDetector.detect(lines)) ?: return rejected(FrameHint.TURN_CARD)
         if (startedAt == null) startedAt = nanoTime()
-        val vote = voter.add(parser.parse(lines), weight)
-        if (vote.isComplete) {
-            reset()
-            return ScanProgress.Complete(vote.card)
+        when (side) {
+            CardSide.FRONT -> {
+                val vote = voter.add(parser.parse(lines), weight)
+                lastFront = vote
+                if (vote.isComplete) return sideComplete(completed.copy(front = vote.card), side)
+            }
+            CardSide.BACK -> {
+                val vote = backVoter.add(backParser.parse(lines), weight)
+                lastBack = vote
+                if (vote.isComplete) return sideComplete(completed.copy(back = vote.card), side)
+            }
         }
-        lastVote = vote
-        return timedOut(FrameHint.NONE)
-            ?: ScanProgress.InProgress(vote.stableFields, VoteResult.REQUIRED_FIELDS, vote.partial)
+        return timedOut(FrameHint.NONE) ?: inProgress(side)
     }
 
     /**
-     * [ScanProgress.Rejected], or [ScanProgress.TimedOut] if the time is up.
+     * The side a frame counts for: the detected side if it is still needed, the side still needed
+     * (front first) if none was detected, or null if the frame shows a side that is not needed.
      *
-     * [ScanProgress.Rejected]；若已超时则为 [ScanProgress.TimedOut]。
+     * 一帧计入的那一面：若检测到的那一面仍需读取则为该面；未检测到时为仍需读取的那一面（正面优先）；
+     * 若该帧显示的是不需要的那一面则为 null。
      */
+    private fun sideFor(detected: CardSide?): CardSide? = when (detected) {
+        null -> currentSide()
+        in pending() -> detected
+        else -> null
+    }
+
+    private fun pending(): Set<CardSide> = mode.sides - completed.sides
+
+    private fun currentSide(): CardSide = if (CardSide.FRONT in pending()) CardSide.FRONT else CardSide.BACK
+
+    private fun sideComplete(result: ScanResult, side: CardSide): ScanProgress {
+        completed = result
+        resetSide()
+        val next = pending().firstOrNull()
+        if (next == null) {
+            reset()
+            return ScanProgress.Complete(result)
+        }
+        return ScanProgress.SideComplete(side, next, result)
+    }
+
+    private fun inProgress(side: CardSide): ScanProgress.InProgress = ScanProgress.InProgress(
+        side = side,
+        stableFields = lastFront?.stableFields.orEmpty(),
+        required = VoteResult.REQUIRED_FIELDS,
+        partial = lastFront?.partial ?: EMPTY_PARTIAL,
+        backStableFields = lastBack?.stableFields.orEmpty(),
+        backPartial = lastBack?.partial,
+        completed = completed,
+    )
+
     private fun rejected(hint: FrameHint): ScanProgress = timedOut(hint) ?: ScanProgress.Rejected(hint)
 
-    /**
-     * If the current scan has run for [timeoutNanos], forgets it and returns
-     * [ScanProgress.TimedOut] with what was read; otherwise null.
-     *
-     * 若当前扫描已运行 [timeoutNanos]，则清除它并返回带有已读内容的 [ScanProgress.TimedOut]；否则
-     * 返回 null。
-     */
     private fun timedOut(lastHint: FrameHint): ScanProgress.TimedOut? {
         val start = startedAt ?: return null
         if (nanoTime() - start < timeoutNanos) return null
-        val vote = lastVote
-        val partial = vote?.partial ?: PartialResult(IdCardFront(), emptyMap())
-        val stable = vote?.stableFields.orEmpty()
+        val pending = pending()
+        val result = ScanProgress.TimedOut(
+            side = currentSide(),
+            partial = lastFront?.partial ?: EMPTY_PARTIAL,
+            missing = if (CardSide.FRONT in pending) {
+                VoteResult.REQUIRED_FIELDS - lastFront?.stableFields.orEmpty()
+            } else {
+                emptySet()
+            },
+            lastHint = lastHint,
+            backPartial = lastBack?.partial,
+            missingBack = if (CardSide.BACK in pending) {
+                BackField.entries.toSet() - lastBack?.stableFields.orEmpty()
+            } else {
+                emptySet()
+            },
+            completed = completed,
+        )
         reset()
-        return ScanProgress.TimedOut(partial, VoteResult.REQUIRED_FIELDS - stable, lastHint)
+        return result
     }
 
     /**
-     * See [IdCardScanner.reset].
+     * Forgets the frames of the side being read and restarts its time-out.
      *
-     * 见 [IdCardScanner.reset]。
+     * 清除正在读取那一面的帧，并重新开始计时。
+     */
+    private fun resetSide() {
+        voter.reset()
+        backVoter.reset()
+        startedAt = null
+        lastFront = null
+        lastBack = null
+    }
+
+    /**
+     * See [IdCardScanner.reset]: forgets everything, including completed sides.
+     *
+     * 见 [IdCardScanner.reset]：清除所有内容，包括已完成的面。
      */
     fun reset() {
-        voter.reset()
-        startedAt = null
-        lastVote = null
+        resetSide()
+        completed = ScanResult()
     }
 
-    /**
-     * Closes every port, even if one fails; the first failure is rethrown with the others
-     * suppressed. Idempotent.
-     *
-     * 关闭所有端口，即使其中某个失败；重新抛出第一个异常，其余作为 suppressed 附加。可重复调用。
-     */
     override fun close() {
         if (closed) return
         closed = true
@@ -157,5 +233,9 @@ internal class ScanPipeline<I : Any>(
             }
         }
         failure?.let { throw it }
+    }
+
+    private companion object {
+        val EMPTY_PARTIAL = PartialResult(IdCardFront(), emptyMap())
     }
 }

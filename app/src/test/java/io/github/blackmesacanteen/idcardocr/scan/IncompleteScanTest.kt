@@ -1,7 +1,11 @@
 package io.github.blackmesacanteen.idcardocr.scan
 
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackField
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackPartialResult
 import io.github.blackmesacanteen.idcardocr.core.idcard.CardField
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardSide
 import io.github.blackmesacanteen.idcardocr.core.idcard.FieldVote
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardBack
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdNumberError
 import io.github.blackmesacanteen.idcardocr.core.idcard.InvalidIdNumber
@@ -9,6 +13,7 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.PartialResult
 import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
 import io.github.blackmesacanteen.idcardocr.scanner.FrameHint
 import io.github.blackmesacanteen.idcardocr.scanner.ScanProgress
+import io.github.blackmesacanteen.idcardocr.scanner.ScanResult
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -30,6 +35,7 @@ class IncompleteScanTest {
         )
         val votes = mapOf(CardField.NAME to stable, CardField.ETHNICITY to leading, CardField.ID_NUMBER to leading)
         val timedOut = ScanProgress.TimedOut(
+            side = CardSide.FRONT,
             partial = PartialResult(card, votes),
             missing = setOf(CardField.ETHNICITY, CardField.ADDRESS, CardField.ID_NUMBER),
             lastHint = FrameHint.NONE,
@@ -49,6 +55,7 @@ class IncompleteScanTest {
     @Test
     fun `nothing read means no card`() {
         val timedOut = ScanProgress.TimedOut(
+            side = CardSide.FRONT,
             partial = PartialResult(IdCardFront(), emptyMap()),
             missing = VoteResult.REQUIRED_FIELDS,
             lastHint = FrameHint.NONE,
@@ -61,6 +68,7 @@ class IncompleteScanTest {
     @Test
     fun `a rejected last frame is reported first`() {
         val timedOut = ScanProgress.TimedOut(
+            side = CardSide.FRONT,
             partial = PartialResult(IdCardFront(name = "张三"), mapOf(CardField.NAME to leading)),
             missing = setOf(CardField.NAME),
             lastHint = FrameHint.GLARE,
@@ -69,5 +77,28 @@ class IncompleteScanTest {
             listOf(IncompleteReason.LastFrame(FrameHint.GLARE), IncompleteReason.NotStable(CardField.NAME)),
             IncompleteScan.from(timedOut).reasons,
         )
+    }
+
+    @Test
+    fun `a back time-out reports back fields and keeps the done front`() {
+        val back = IdCardBack(issuingAuthority = "示例市公安局")
+        val timedOut = ScanProgress.TimedOut(
+            side = CardSide.BACK,
+            partial = PartialResult(IdCardFront(), emptyMap()),
+            missing = emptySet(),
+            lastHint = FrameHint.NONE,
+            backPartial = BackPartialResult(back, mapOf(BackField.ISSUING_AUTHORITY to leading)),
+            missingBack = setOf(BackField.ISSUING_AUTHORITY, BackField.VALIDITY),
+            completed = ScanResult(front = IdCardFront(name = "张三")),
+        )
+        val scan = IncompleteScan.from(timedOut)
+        assertEquals(
+            listOf(
+                IncompleteReason.BackNotStable(BackField.ISSUING_AUTHORITY),
+                IncompleteReason.BackNotFound(BackField.VALIDITY),
+            ),
+            scan.reasons,
+        )
+        assertEquals(leading, scan.backVotes[BackField.ISSUING_AUTHORITY])
     }
 }

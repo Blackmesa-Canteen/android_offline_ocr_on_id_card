@@ -60,6 +60,7 @@ fun IdCardOcrApp(viewModel: ScanViewModel = viewModel()) {
             card = current.card,
             onScanAgain = viewModel::scanAgain,
             incomplete = current.incomplete,
+            back = current.back,
         )
         ScanUiState.EngineUnavailable -> EngineErrorScreen(onRetry = viewModel::retryEngine)
     }

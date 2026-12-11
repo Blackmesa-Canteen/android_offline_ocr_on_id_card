@@ -1,9 +1,12 @@
 package io.github.blackmesacanteen.idcardocr.scanner
 
 import io.github.blackmesacanteen.idcardocr.core.geometry.Quad
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackField
 import io.github.blackmesacanteen.idcardocr.core.idcard.CardField
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardSide
 import io.github.blackmesacanteen.idcardocr.core.idcard.FrameVoter
 import io.github.blackmesacanteen.idcardocr.core.idcard.Gender
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardBackParser
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdNumberError
 import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
@@ -67,6 +70,15 @@ class ScanPipelineTest {
         line("公民身份号码$ID_NUMBER", 65, 460, 770, 490),
     )
 
+    // A fictional back side; the authority does not exist.
+    // 虚构的背面；该签发机关并不存在。
+    private val backLines = listOf(
+        line("中华人民共和国", 300, 60, 760, 110),
+        line("居民身份证", 260, 150, 800, 230),
+        line("签发机关示例市公安局", 200, 380, 600, 410),
+        line("有效期限2016.05.28-2036.05.28", 200, 440, 700, 470),
+    )
+
     private val frame = FakeImage("frame")
     private val rectified = FakeImage("rectified")
     private var recognizeCalls = 0
@@ -86,6 +98,7 @@ class ScanPipelineTest {
     private fun pipeline(
         closeables: List<AutoCloseable> = emptyList(),
         timeoutNanos: Long = TIMEOUT_NANOS,
+        mode: ScanMode = ScanMode.FRONT,
     ) = ScanPipeline<FakeImage>(
         isSteady = { steady },
         rectify = {
@@ -103,6 +116,8 @@ class ScanPipelineTest {
         closeables = closeables,
         timeoutNanos = timeoutNanos,
         nanoTime = { now },
+        mode = mode,
+        backParser = IdCardBackParser(clock),
     )
 
     /**
@@ -222,7 +237,7 @@ class ScanPipelineTest {
         assertEquals(VoteResult.REQUIRED_FIELDS, first.required)
         assertTrue(scanner.process(frame) is ScanProgress.InProgress)
 
-        val card = (scanner.process(frame) as ScanProgress.Complete).card
+        val card = (scanner.process(frame) as ScanProgress.Complete).card!!
         assertEquals("张三", card.name)
         assertEquals(Gender.MALE, card.gender)
         assertEquals("汉", card.ethnicity)
@@ -398,6 +413,77 @@ class ScanPipelineTest {
     @Test(expected = IllegalArgumentException::class)
     fun `NaN sharpness is rejected`() {
         FrameQuality(accepted = true, sharpness = Double.NaN)
+    }
+
+
+    @Test
+    fun `both mode reads the front then the back`() {
+        val scanner = pipeline(mode = ScanMode.BOTH)
+        repeat(2) { assertTrue(scanner.process(frame) is ScanProgress.InProgress) }
+        val sideDone = scanner.process(frame) as ScanProgress.SideComplete
+        assertEquals(CardSide.FRONT, sideDone.side)
+        assertEquals(CardSide.BACK, sideDone.next)
+        assertEquals("张三", sideDone.completed.front?.name)
+
+        engineLines = { backLines }
+        val backProgress = scanner.process(frame) as ScanProgress.InProgress
+        assertEquals(CardSide.BACK, backProgress.side)
+        assertEquals("示例市公安局", backProgress.backPartial?.card?.issuingAuthority)
+        assertEquals("张三", backProgress.completed.front?.name)
+        scanner.process(frame)
+        val done = scanner.process(frame) as ScanProgress.Complete
+        assertEquals("张三", done.card?.name)
+        assertEquals("示例市公安局", done.back?.issuingAuthority)
+    }
+
+    @Test
+    fun `both mode accepts the back first`() {
+        val scanner = pipeline(mode = ScanMode.BOTH)
+        engineLines = { backLines }
+        repeat(2) { scanner.process(frame) }
+        val sideDone = scanner.process(frame) as ScanProgress.SideComplete
+        assertEquals(CardSide.BACK, sideDone.side)
+        assertEquals(CardSide.FRONT, sideDone.next)
+        engineLines = { cardLines }
+        repeat(2) { scanner.process(frame) }
+        val done = scanner.process(frame) as ScanProgress.Complete
+        assertEquals(setOf(CardSide.FRONT, CardSide.BACK), done.result.sides)
+    }
+
+    @Test
+    fun `a side that is done or not wanted asks to turn the card`() {
+        val frontOnly = pipeline()
+        engineLines = { backLines }
+        assertEquals(ScanProgress.Rejected(FrameHint.TURN_CARD), frontOnly.process(frame))
+
+        val both = pipeline(mode = ScanMode.BOTH)
+        engineLines = { cardLines }
+        repeat(3) { both.process(frame) }
+        assertEquals(ScanProgress.Rejected(FrameHint.TURN_CARD), both.process(frame))
+    }
+
+    @Test
+    fun `back only mode completes without a front`() {
+        val scanner = pipeline(mode = ScanMode.BACK)
+        engineLines = { backLines }
+        repeat(2) { scanner.process(frame) }
+        val done = scanner.process(frame) as ScanProgress.Complete
+        assertEquals(null, done.card)
+        assertEquals(LocalDate.of(2016, 5, 28), done.back?.validity?.start)
+    }
+
+    @Test
+    fun `the time-out restarts for the second side and keeps the first`() {
+        val scanner = pipeline(mode = ScanMode.BOTH)
+        repeat(3) { scanner.process(frame) }
+        engineLines = { backLines.take(3) }
+        repeat(2) { scanner.process(frame) }
+        now += TIMEOUT_NANOS
+        val timedOut = scanner.process(frame) as ScanProgress.TimedOut
+        assertEquals(CardSide.BACK, timedOut.side)
+        assertEquals("张三", timedOut.completed.front?.name)
+        assertEquals(emptySet<CardField>(), timedOut.missing)
+        assertEquals(setOf(BackField.VALIDITY), timedOut.missingBack)
     }
 
     private companion object {

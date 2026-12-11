@@ -1,7 +1,9 @@
 package io.github.blackmesacanteen.idcardocr.scanner
 
 import android.graphics.Bitmap
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackFrameVoter
 import io.github.blackmesacanteen.idcardocr.core.idcard.FrameVoter
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardBackParser
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
 
 /**
@@ -59,14 +61,18 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
  * @param motionGate asked first for every frame; a frame taken while the device moves is skipped
  *   with [FrameHint.HOLD_STILL]. By default every frame is read. / 对每一帧最先询问；设备移动时
  *   拍到的帧会被跳过，并给出 [FrameHint.HOLD_STILL]。默认识别每一帧。
- * @param parser turns OCR lines into fields. / 把 OCR 文本行解析为字段。
+ * @param parser turns OCR lines of the front into fields. / 把正面的 OCR 文本行解析为字段。
  * @param requiredVotes the total vote weight a field value needs to be stable. / 字段值稳定所需的
  *   投票权重总和。
  * @param voteWindow how many recent accepted frames are voted on. / 参与投票的最近已接受帧数。
- * @param timeoutMillis how long one scan may take, counted from its first accepted frame (one
+ * @param timeoutMillis how long each side may take, counted from its first accepted frame (one
  *   that passed the quality gate and was read); [Long.MAX_VALUE] for no time-out. Measured with
- *   [System.nanoTime]. / 一次扫描可用的时长，从其第一帧被接受（通过质量门并完成识别）起计算；
+ *   [System.nanoTime]. / 每一面可用的时长，从该面第一帧被接受（通过质量门并完成识别）起计算；
  *   [Long.MAX_VALUE] 表示不超时。用 [System.nanoTime] 计时。
+ * @param mode which sides to read; [ScanMode.BOTH] reads both in either order and reports
+ *   [ScanProgress.SideComplete] in between. / 读取哪几面；[ScanMode.BOTH] 以任意顺序读取两面，并在
+ *   中间报告 [ScanProgress.SideComplete]。
+ * @param backParser turns OCR lines of the back into fields. / 把背面的 OCR 文本行解析为字段。
  * @throws IllegalArgumentException unless 1 <= [requiredVotes] <= [voteWindow] and
  *   [timeoutMillis] > 0. / 不满足 1 <= [requiredVotes] <= [voteWindow] 且 [timeoutMillis] > 0 时
  *   抛出。
@@ -80,6 +86,8 @@ public class IdCardScanner(
     voteWindow: Int = FrameVoter.DEFAULT_WINDOW,
     timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
     motionGate: MotionGate = AlwaysSteady,
+    mode: ScanMode = ScanMode.FRONT,
+    backParser: IdCardBackParser = IdCardBackParser(),
 ) : AutoCloseable {
     init {
         require(timeoutMillis > 0) { "timeoutMillis must be positive" }
@@ -95,6 +103,9 @@ public class IdCardScanner(
         voter = FrameVoter(requiredVotes, voteWindow),
         closeables = listOf(engine, rectifier, qualityGate, motionGate).filterIsInstance<AutoCloseable>(),
         timeoutNanos = if (timeoutMillis >= Long.MAX_VALUE / NANOS_PER_MILLI) Long.MAX_VALUE else timeoutMillis * NANOS_PER_MILLI,
+        mode = mode,
+        backParser = backParser,
+        backVoter = BackFrameVoter(requiredVotes, voteWindow),
     )
 
     /**

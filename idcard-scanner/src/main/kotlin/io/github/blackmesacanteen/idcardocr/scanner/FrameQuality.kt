@@ -68,6 +68,13 @@ public enum class FrameHint {
      * 图像太暗：请增加光线或打开手电筒。
      */
     TOO_DARK,
+
+    /**
+     * The other side of the card is needed: turn the card over.
+     *
+     * 需要卡片的另一面：请将卡片翻面。
+     */
+    TURN_CARD,
 }
 
 /**

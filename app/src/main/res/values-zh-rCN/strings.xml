@@ -81,4 +81,17 @@
     <string name="license_opencv">图像处理：查找并摆正证件、质量检查、裁剪文本行。Apache 许可证 2.0。</string>
     <string name="license_paddleocr">PP-OCRv5 mobile 文字检测与识别模型及其字符字典，以及移植自 PaddleOCR 的 OCR 代码。Apache 许可证 2.0。</string>
     <string name="license_androidx">AndroidX（Activity、Lifecycle、CameraX）、Jetpack Compose、Kotlin 标准库和 kotlinx.coroutines。Apache 许可证 2.0。</string>
+    <string name="scan_hint_back">请将身份证国徽面放入框内</string>
+    <string name="scan_hint_no_card_back">未找到卡片，请将国徽面放入框内</string>
+    <string name="scan_hint_turn_to_back">请将卡片翻到国徽面</string>
+    <string name="scan_hint_turn_to_front">请将卡片翻到人像面</string>
+    <string name="scan_front_done">人像面 ✓</string>
+    <string name="field_issuing_authority">签发机关</string>
+    <string name="field_validity">有效期限</string>
+    <string name="validity_long_term">长期</string>
+    <string name="back_warning_expired">证件已过期</string>
+    <string name="back_warning_unusual_period">有效期限不是 5、10 或 20 年</string>
+    <string name="back_warning_implausible_start">签发日期不合理</string>
+    <string name="result_front_title">人像面</string>
+    <string name="result_back_title">国徽面</string>
 </resources>

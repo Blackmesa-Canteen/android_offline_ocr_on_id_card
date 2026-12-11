@@ -3,15 +3,15 @@ package io.github.blackmesacanteen.idcardocr.ui
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.hardware.display.DisplayManager
-import android.util.Log
-import android.util.Range
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.util.Range
 import android.util.Rational
 import android.util.Size
 import android.view.Surface
-import androidx.annotation.StringRes
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.camera2.interop.cameraCharacteristics
@@ -34,6 +34,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,16 +71,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -88,6 +88,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.blackmesacanteen.idcardocr.BuildConfig
 import io.github.blackmesacanteen.idcardocr.R
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardSide
 import io.github.blackmesacanteen.idcardocr.scan.CameraTuning
 import io.github.blackmesacanteen.idcardocr.scan.CardGuide
 import io.github.blackmesacanteen.idcardocr.scan.FrameDiagnostics
@@ -489,11 +490,19 @@ fun ScanScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (!cameraFailed) {
-                LiveFields(partial = state.partial, modifier = Modifier.fillMaxWidth())
+                if (state.side == CardSide.BACK) {
+                    LiveBackFields(
+                        partial = state.backPartial,
+                        frontDone = state.frontDone,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LiveFields(partial = state.partial, modifier = Modifier.fillMaxWidth())
+                }
             }
             Text(
                 text = stringResource(
-                    if (cameraFailed) R.string.scan_camera_unavailable else state.hint.messageRes(),
+                    if (cameraFailed) R.string.scan_camera_unavailable else state.hint.messageRes(state.side),
                 ),
                 color = Color.White,
                 style = MaterialTheme.typography.bodyLarge,
@@ -550,9 +559,10 @@ private fun rememberDisplayRotation(): Int {
  * [FrameHint] 对应的提示文字；[FrameHint.NONE] 对应通用说明。
  */
 @StringRes
-internal fun FrameHint.messageRes(): Int = when (this) {
-    FrameHint.NONE -> R.string.scan_hint
-    FrameHint.NO_CARD -> R.string.scan_hint_no_card
+internal fun FrameHint.messageRes(side: CardSide = CardSide.FRONT): Int = when (this) {
+    FrameHint.NONE -> if (side == CardSide.BACK) R.string.scan_hint_back else R.string.scan_hint
+    FrameHint.NO_CARD -> if (side == CardSide.BACK) R.string.scan_hint_no_card_back else R.string.scan_hint_no_card
+    FrameHint.TURN_CARD -> if (side == CardSide.BACK) R.string.scan_hint_turn_to_back else R.string.scan_hint_turn_to_front
     FrameHint.HOLD_STILL -> R.string.scan_hint_hold_still
     FrameHint.GLARE -> R.string.scan_hint_glare
     FrameHint.TOO_DARK -> R.string.scan_hint_too_dark
