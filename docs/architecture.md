@@ -1,12 +1,13 @@
 # Architecture
 
+English | [简体中文](architecture.zh-CN.md)
+
 How the app turns camera frames into the fields on both sides of a Chinese resident ID card,
 without the frame or the text ever leaving the phone's memory.
 
-> Status: this describes the 1.0 design. Until the rewrite is merged, `main` still holds the 0.x
-> Paddle-Lite demo. The Kotlin rewrite (app shell and ID card parsing) and the ONNX Runtime engine
-> land in separate changes; parts still marked *(planned)* are not implemented yet. Accuracy and
-> speed on real phones have not been measured yet.
+> Status: this describes 1.0.0. Parts marked *(planned)* are not implemented yet. Recognition has
+> been checked on one phone (Pixel 10a, Android 17) with the fictional demo card only; accuracy on
+> real cards has not been measured.
 
 ## Principles
 
@@ -135,7 +136,7 @@ coordinates, and keeps frames and text in memory only (no storage, no logs, no n
 
 ### Public API discipline
 
-Both library modules compile with `explicitApi()`: declarations are `internal` unless they are
+All three library modules compile with `explicitApi()`: declarations are `internal` unless they are
 part of what a consumer needs, and every public declaration has KDoc, including its threading and
 ownership contract. The public API is dumped to a committed file, `idcard-core/api/idcard-core.api`
 and `idcard-scanner/api/idcard-scanner.api`, and `./gradlew check` fails when the compiled API no
