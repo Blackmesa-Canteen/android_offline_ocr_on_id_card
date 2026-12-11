@@ -48,8 +48,12 @@ The 1.0 rewrite, in progress. It shares no code with 0.x. Design:
 - "Debug info" on the scan screen (off by default): the raw OCR lines of the last frame, stage
   timings, line counts and the motion state, on screen only. Its on/off state is the only thing
   the app stores.
-- An instrumented benchmark on the fictional demo card (`testdata/demo-card`), the single ID card
-  image allowed in the repository.
+- The back of the card: 签发机关 and 有效期限 (dates or 长期), with warnings for an expired card,
+  a period other than 5, 10 or 20 years and an implausible issue date. The app reads both sides
+  in either order and asks to turn the card over in between; the result screen has a section per
+  side.
+- An instrumented benchmark and end-to-end tests on both sides of the fictional demo card
+  (`testdata/demo-card`), the single ID card allowed in the repository.
 - CI (unit tests, Android lint, debug build), CodeQL, dependency review, OpenSSF Scorecard and
   Dependabot with auto-merge of patch and minor updates.
 - A manual release workflow: signed APK with a checked certificate, `SHA256SUMS.txt`, a CycloneDX
