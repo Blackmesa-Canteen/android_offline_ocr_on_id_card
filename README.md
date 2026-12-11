@@ -42,7 +42,7 @@ JDK 21 and the Android SDK. The first build downloads the OCR models and checks 
 ```sh
 git clone https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card.git
 cd android_offline_ocr_on_id_card
-./gradlew check assembleDebug    # same as CI
+./gradlew check assembleDebug    # what CI runs, apart from the SBOM step
 ```
 
 Details: [docs/development.md](docs/development.md).
@@ -63,8 +63,8 @@ dependencyResolutionManagement {
 }
 ```
 
-Then pick one module (each brings the ones below it; replace `<tag>` with a release tag such as
-`v1.1.0`):
+Then pick one module (each brings the modules it builds on: `idcard-ppocr` includes
+`idcard-scanner` and `idcard-core`; replace `<tag>` with a release tag such as `v1.1.1`):
 
 ```kotlin
 implementation("com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:idcard-ppocr:<tag>")
@@ -82,7 +82,8 @@ The Android modules need minSdk 26 and compileSdk 34 or later. API and contracts
 ## Privacy
 
 Camera permission only; no network, analytics or crash reporting; backup off. `FLAG_SECURE` on
-every screen, the ID number masked by default, and the result cleared when you leave the app.
+every screen, the ID number masked until you tap it (the optional "Debug info" overlay shows the
+raw OCR text, full number included), and the result cleared when you leave the app.
 See [SECURITY.md](SECURITY.md).
 
 ## Intended use

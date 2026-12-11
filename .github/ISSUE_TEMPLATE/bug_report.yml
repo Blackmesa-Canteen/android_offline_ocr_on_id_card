@@ -44,7 +44,7 @@ body:
     id: app-version
     attributes:
       label: App version / app 版本
-      placeholder: "1.0.0"
+      placeholder: "1.1.1"
     validations:
       required: true
   - type: input
