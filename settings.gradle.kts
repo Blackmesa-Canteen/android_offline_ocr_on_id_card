@@ -22,6 +22,14 @@ pluginManagement {
             }
         }
         mavenCentral()
+        // Fallback for plugin markers: on 2026-12-11 Maven Central twice answered "not found" for
+        // the Kotlin JVM plugin marker in CI and the release workflow (a rerun passed both times).
+        // Gradle does not retry a "not found", so it now asks the Plugin Portal next, which hosts
+        // the same markers. Dependency verification applies to whatever it serves.
+        // 插件标记的备用源：2026-12-11 Maven Central 在 CI 和发布流程中两次对 Kotlin JVM 插件标记返回
+        // "未找到"（两次重跑都通过）。Gradle 不会重试"未找到"，因此现在会接着查询同样托管这些标记的
+        // Plugin Portal。它提供的任何文件同样受依赖校验约束。
+        gradlePluginPortal()
     }
 }
 dependencyResolutionManagement {

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Gradle plugin resolution falls back to the Gradle Plugin Portal when Maven Central does not
+  serve a plugin marker, after two such transient failures in CI and in the release workflow.
+
 ## [1.1.1] - 2026-12-11
 
 ### Fixed
