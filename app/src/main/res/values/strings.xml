@@ -81,4 +81,17 @@
     <string name="license_opencv">Image processing: finding and straightening the card, quality checks, text line crops. Apache License 2.0.</string>
     <string name="license_paddleocr">PP-OCRv5 mobile text detection and recognition models and their character dictionary, and OCR code ported from PaddleOCR. Apache License 2.0.</string>
     <string name="license_androidx">AndroidX (Activity, Lifecycle, CameraX), Jetpack Compose, the Kotlin standard library and kotlinx.coroutines. Apache License 2.0.</string>
+    <string name="scan_hint_back">Place the national emblem side of the ID card inside the frame</string>
+    <string name="scan_hint_no_card_back">No card found. Place the national emblem side inside the frame</string>
+    <string name="scan_hint_turn_to_back">Turn the card over to the national emblem side</string>
+    <string name="scan_hint_turn_to_front">Turn the card over to the photo side</string>
+    <string name="scan_front_done">Photo side ✓</string>
+    <string name="field_issuing_authority">Issuing authority</string>
+    <string name="field_validity">Valid</string>
+    <string name="validity_long_term">Long-term</string>
+    <string name="back_warning_expired">The card has expired</string>
+    <string name="back_warning_unusual_period">The validity period is not 5, 10 or 20 years</string>
+    <string name="back_warning_implausible_start">The issue date is not plausible</string>
+    <string name="result_front_title">Photo side</string>
+    <string name="result_back_title">National emblem side</string>
 </resources>

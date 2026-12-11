@@ -56,11 +56,11 @@ apksigner verify --print-certs "idcard-ocr-v$v.apk"
 预期输出中应包含这一行（还会有其他行）：
 
 ```
-Signer #1 certificate SHA-256 digest: TODO-RELEASE-CERT-SHA256
+Signer #1 certificate SHA-256 digest: a69699ad47a1f5086b839e8a889d7c30aaaad6f1faafa10f55ab8dd642f33315
 ```
 
-**TODO：** 发布签名密钥生成之后，把 `TODO-RELEASE-CERT-SHA256` 替换成发布签名证书的 SHA-256：
-这里、README 的安装部分（如果加上了这项内容），以及仓库变量 `RELEASE_CERT_SHA256`。
+证书的 DN 是 `CN=996Worker, O=Blackmesa-Canteen`。同一个 SHA-256 也保存在仓库变量
+`RELEASE_CERT_SHA256` 中，发布流程会据此校验。
 
 要看的是 SHA-256 摘要；证书的名称（DN）只是个标签，谁都可以照抄。Android 不允许用另一把密钥签名的
 APK 去更新已安装的 app，但第一次安装时没有任何检查，所以第一次安装前一定要核对。

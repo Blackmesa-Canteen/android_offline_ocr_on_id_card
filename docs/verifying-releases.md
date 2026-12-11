@@ -57,12 +57,11 @@ apksigner verify --print-certs "idcard-ocr-v$v.apk"
 Expected output, among other lines:
 
 ```
-Signer #1 certificate SHA-256 digest: TODO-RELEASE-CERT-SHA256
+Signer #1 certificate SHA-256 digest: a69699ad47a1f5086b839e8a889d7c30aaaad6f1faafa10f55ab8dd642f33315
 ```
 
-**TODO:** replace `TODO-RELEASE-CERT-SHA256` with the SHA-256 of the release signing certificate
-once the key exists, here, in the README's install section if one is added, and in the
-repository variable `RELEASE_CERT_SHA256`.
+The certificate's DN is `CN=996Worker, O=Blackmesa-Canteen`. The same SHA-256 is in the repository
+variable `RELEASE_CERT_SHA256`, which the release workflow checks.
 
 The SHA-256 digest is what matters; the certificate's name (DN) is a label anyone can copy.
 Android refuses to update an installed app with an APK signed by a different key, but nothing

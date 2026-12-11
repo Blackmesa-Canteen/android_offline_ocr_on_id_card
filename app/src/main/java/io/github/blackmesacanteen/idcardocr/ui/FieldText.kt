@@ -21,12 +21,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.blackmesacanteen.idcardocr.R
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackField
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackPartialResult
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackWarning
 import io.github.blackmesacanteen.idcardocr.core.idcard.CardField
 import io.github.blackmesacanteen.idcardocr.core.idcard.FieldVote
 import io.github.blackmesacanteen.idcardocr.core.idcard.Gender
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardBack
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdNumberError
 import io.github.blackmesacanteen.idcardocr.core.idcard.PartialResult
+import io.github.blackmesacanteen.idcardocr.core.idcard.ValidityEnd
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.roundToInt
@@ -146,6 +151,91 @@ internal fun LiveFields(partial: PartialResult?, modifier: Modifier = Modifier) 
                     )
                 }
             }
+        }
+    }
+}
+
+@StringRes
+internal fun BackField.labelRes(): Int = when (this) {
+    BackField.ISSUING_AUTHORITY -> R.string.field_issuing_authority
+    BackField.VALIDITY -> R.string.field_validity
+}
+
+@StringRes
+internal fun BackWarning.messageRes(): Int = when (this) {
+    BackWarning.EXPIRED -> R.string.back_warning_expired
+    BackWarning.UNUSUAL_PERIOD -> R.string.back_warning_unusual_period
+    BackWarning.IMPLAUSIBLE_START -> R.string.back_warning_implausible_start
+}
+
+/**
+ * The display text of a back field, or null if it was not read. Dates keep the card's own
+ * YYYY.MM.DD form, so the value can be compared with the card at a glance.
+ *
+ * 背面字段的显示文字；未读到时为 null。日期保留卡片上的 YYYY.MM.DD 格式，便于与卡片直接对照。
+ */
+@Composable
+internal fun backFieldText(card: IdCardBack, field: BackField): String? = when (field) {
+    BackField.ISSUING_AUTHORITY -> card.issuingAuthority
+    BackField.VALIDITY -> card.validity?.let { period ->
+        val end = when (val e = period.end) {
+            is ValidityEnd.OnDate -> CARD_DATE.format(e.date)
+            ValidityEnd.LongTerm -> stringResource(R.string.validity_long_term)
+        }
+        CARD_DATE.format(period.start) + " – " + end
+    }
+}
+
+private val CARD_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu.MM.dd")
+
+/**
+ * The live panel for the back: each field with its leading value and ✓ or …, and the warnings of
+ * the leading validity period. On screen only.
+ *
+ * 背面的实时面板：每个字段的领先值及 ✓ 或 …，以及领先有效期限的警告。只显示在屏幕上。
+ */
+@Composable
+internal fun LiveBackFields(partial: BackPartialResult?, frontDone: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (frontDone) {
+            Text(
+                text = stringResource(R.string.scan_front_done),
+                color = Color(0xFF81C784),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        for (field in BackField.entries) {
+            val value = partial?.card?.let { backFieldText(it, field) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(field.labelRes()),
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.width(88.dp),
+                )
+                Text(
+                    text = value ?: stringResource(R.string.field_not_read_yet),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                VoteMark(partial?.votes?.get(field), Color(0xFF81C784))
+            }
+        }
+        partial?.card?.warnings?.sorted()?.forEach { warning ->
+            Text(
+                text = stringResource(warning.messageRes()),
+                color = Color(0xFFFFB74D),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 96.dp),
+            )
         }
     }
 }

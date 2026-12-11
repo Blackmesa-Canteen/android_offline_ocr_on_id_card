@@ -9,10 +9,9 @@ exactly what you ran, what it printed, and what you did not verify.
   (real, specimen or synthetic) to the repository, a test, an issue, a pull request or a comment.
   Test data is hand-written, clearly fictional text (张三, an ID number you built with a valid
   checksum and a region code that does not exist, such as 99xxxx). Never use the name, address or ID number of a real person.
-  The single exception is the maintainer-approved fictional demo card:
-  `testdata/demo-card/front.png` (SHA-256
-  `3093bd3c5c3b2974049eae90941427a472fb39bd67a5b750181392df1e31af95`) and screenshots of the app
-  scanning it in `docs/images/` (metadata stripped). Do not add another card image or stored
+  The single exception is the maintainer-approved fictional demo card: `front.png` and `back.png`
+  in `testdata/demo-card/` (SHA-256 in its README) and screenshots of the app scanning it in
+  `docs/images/` (metadata stripped). Do not add another card image or stored
   variants of it (generate variants at test time).
 - **Recognised data stays in memory.** Never write a frame, recognised text or a parsed field to
   files, preferences, a database, the clipboard (unless the user asks) or logs, in any build
@@ -71,7 +70,7 @@ only be checked by the maintainer: say so instead of claiming it.
   `.github/workflows/dependabot-auto-merge.yml` and section 5, together.
 - A change to a document that has a `*.zh-CN.md` counterpart: update both in the same pull
   request (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
-  `docs/verifying-releases.md`). The issue and pull request templates in `.github/` are
+  `docs/architecture.md`, `docs/verifying-releases.md`). The issue and pull request templates in `.github/` are
   bilingual inline; keep both languages in step there too.
 
 ## 4. Where things are

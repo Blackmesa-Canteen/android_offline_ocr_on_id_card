@@ -1,6 +1,8 @@
 package io.github.blackmesacanteen.idcardocr.scan
 
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackField
 import io.github.blackmesacanteen.idcardocr.core.idcard.CardField
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardSide
 import io.github.blackmesacanteen.idcardocr.core.idcard.FieldVote
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdNumberError
 import io.github.blackmesacanteen.idcardocr.scanner.FrameHint
@@ -47,6 +49,20 @@ sealed interface IncompleteReason {
      * 最近的帧中都没有找到该字段。
      */
     data class NotFound(val field: CardField) : IncompleteReason
+
+    /**
+     * A back field was read, but not the same way in enough frames.
+     *
+     * 读到了某个背面字段，但在足够多的帧中读法不一致。
+     */
+    data class BackNotStable(val field: BackField) : IncompleteReason
+
+    /**
+     * A back field was not read at all.
+     *
+     * 完全没有读到某个背面字段。
+     */
+    data class BackNotFound(val field: BackField) : IncompleteReason
 }
 
 /**
@@ -59,6 +75,7 @@ sealed interface IncompleteReason {
 data class IncompleteScan(
     val votes: Map<CardField, FieldVote>,
     val reasons: List<IncompleteReason>,
+    val backVotes: Map<BackField, FieldVote> = emptyMap(),
 ) {
     companion object {
         /**
@@ -70,9 +87,11 @@ data class IncompleteScan(
         fun from(timedOut: ScanProgress.TimedOut): IncompleteScan {
             val card = timedOut.partial.card
             val votes = timedOut.partial.votes
+            val backVotes = timedOut.backPartial?.votes.orEmpty()
+            val sideVotes = if (timedOut.side == CardSide.FRONT) votes else backVotes
             val reasons = mutableListOf<IncompleteReason>()
             when {
-                timedOut.lastHint == FrameHint.NO_CARD || votes.isEmpty() -> reasons += IncompleteReason.NoCard
+                timedOut.lastHint == FrameHint.NO_CARD || sideVotes.isEmpty() -> reasons += IncompleteReason.NoCard
                 timedOut.lastHint != FrameHint.NONE -> reasons += IncompleteReason.LastFrame(timedOut.lastHint)
             }
             val idNumber = card.idNumber
@@ -91,7 +110,10 @@ data class IncompleteScan(
                     else -> IncompleteReason.NotFound(field)
                 }
             }
-            return IncompleteScan(votes, reasons)
+            for (field in timedOut.missingBack) {
+                reasons += if (field in backVotes) IncompleteReason.BackNotStable(field) else IncompleteReason.BackNotFound(field)
+            }
+            return IncompleteScan(votes, reasons, backVotes)
         }
     }
 }

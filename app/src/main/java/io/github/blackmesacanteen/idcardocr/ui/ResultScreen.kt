@@ -1,7 +1,7 @@
 package io.github.blackmesacanteen.idcardocr.ui
 
-import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,7 +32,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.blackmesacanteen.idcardocr.R
+import io.github.blackmesacanteen.idcardocr.core.idcard.BackField
 import io.github.blackmesacanteen.idcardocr.core.idcard.CardField
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardBack
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
 import io.github.blackmesacanteen.idcardocr.core.idcard.ParseWarning
 import io.github.blackmesacanteen.idcardocr.scan.IncompleteReason
@@ -54,7 +56,12 @@ import io.github.blackmesacanteen.idcardocr.scan.IncompleteScan
  * 号码会连同其问题一起显示，并列出扫描未完成的原因。
  */
 @Composable
-fun ResultScreen(card: IdCardFront, onScanAgain: () -> Unit, incomplete: IncompleteScan? = null) {
+fun ResultScreen(
+    card: IdCardFront?,
+    onScanAgain: () -> Unit,
+    incomplete: IncompleteScan? = null,
+    back: IdCardBack? = null,
+) {
     BackHandler(onBack = onScanAgain)
     var revealed by remember { mutableStateOf(false) }
 
@@ -79,66 +86,102 @@ fun ResultScreen(card: IdCardFront, onScanAgain: () -> Unit, incomplete: Incompl
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            for (field in CardField.entries.filter { it != CardField.ID_NUMBER }) {
-                Field(stringResource(field.labelRes()), fieldText(card, field), mark = incomplete?.let { { VoteMark(it.votes[field], MaterialTheme.colorScheme.primary) } })
-            }
+            if (card != null) {
+                SideTitle(R.string.result_front_title)
+                for (field in CardField.entries.filter { it != CardField.ID_NUMBER }) {
+                    Field(stringResource(field.labelRes()), fieldText(card, field), mark = incomplete?.let { { VoteMark(it.votes[field], MaterialTheme.colorScheme.primary) } })
+                }
 
-            val hasId = card.idNumber != null || card.invalidIdNumber != null
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        enabled = hasId,
-                        onClickLabel = stringResource(
-                            if (revealed) R.string.id_number_hide else R.string.id_number_show,
-                        ),
-                        role = Role.Button,
-                    ) { revealed = !revealed },
-            ) {
-                Field(
-                    stringResource(R.string.field_id_number),
-                    fieldText(card, CardField.ID_NUMBER, revealId = revealed),
-                    monospace = true,
-                    mark = incomplete?.let { { VoteMark(it.votes[CardField.ID_NUMBER], MaterialTheme.colorScheme.primary) } },
-                )
-                if (card.idNumber == null) {
-                    card.invalidIdNumber?.let {
+                val hasId = card.idNumber != null || card.invalidIdNumber != null
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            enabled = hasId,
+                            onClickLabel = stringResource(
+                                if (revealed) R.string.id_number_hide else R.string.id_number_show,
+                            ),
+                            role = Role.Button,
+                        ) { revealed = !revealed },
+                ) {
+                    Field(
+                        stringResource(R.string.field_id_number),
+                        fieldText(card, CardField.ID_NUMBER, revealId = revealed),
+                        monospace = true,
+                        mark = incomplete?.let { { VoteMark(it.votes[CardField.ID_NUMBER], MaterialTheme.colorScheme.primary) } },
+                    )
+                    if (card.idNumber == null) {
+                        card.invalidIdNumber?.let {
+                            Text(
+                                text = stringResource(it.error.messageRes()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    if (hasId) {
                         Text(
-                            text = stringResource(it.error.messageRes()),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
+                            text = stringResource(
+                                if (revealed) R.string.id_number_tap_to_hide else R.string.id_number_tap_to_show,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                if (hasId) {
-                    Text(
-                        text = stringResource(
-                            if (revealed) R.string.id_number_tap_to_hide else R.string.id_number_tap_to_show,
+
+                if (card.warnings.isNotEmpty()) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.warnings_title),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            card.warnings.sorted().forEach { warning ->
+                                Text("• " + stringResource(warning.messageRes()))
+                            }
+                        }
+                    }
+                }
+
+            }
+            if (back != null) {
+                SideTitle(R.string.result_back_title)
+                for (field in BackField.entries) {
+                    Field(
+                        stringResource(field.labelRes()),
+                        backFieldText(back, field),
+                        mark = incomplete?.let { { VoteMark(it.backVotes[field], MaterialTheme.colorScheme.primary) } },
                     )
                 }
-            }
-
-            if (card.warnings.isNotEmpty()) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                if (back.warnings.isNotEmpty()) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = stringResource(R.string.warnings_title),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        card.warnings.sorted().forEach { warning ->
-                            Text("• " + stringResource(warning.messageRes()))
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.warnings_title),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            back.warnings.sorted().forEach { warning ->
+                                Text("• " + stringResource(warning.messageRes()))
+                            }
                         }
                     }
                 }
@@ -212,6 +255,10 @@ private fun Reasons(reasons: List<IncompleteReason>) {
                         stringResource(R.string.reason_not_stable, stringResource(reason.field.labelRes()))
                     is IncompleteReason.NotFound ->
                         stringResource(R.string.reason_not_found, stringResource(reason.field.labelRes()))
+                    is IncompleteReason.BackNotStable ->
+                        stringResource(R.string.reason_not_stable, stringResource(reason.field.labelRes()))
+                    is IncompleteReason.BackNotFound ->
+                        stringResource(R.string.reason_not_found, stringResource(reason.field.labelRes()))
                 }
                 Text("• $text")
             }
@@ -226,4 +273,19 @@ private fun ParseWarning.messageRes(): Int = when (this) {
     ParseWarning.ID_NUMBER_INVALID -> R.string.warning_id_number_invalid
     ParseWarning.ID_NUMBER_CORRECTED -> R.string.warning_id_number_corrected
     ParseWarning.ETHNICITY_UNRECOGNIZED -> R.string.warning_ethnicity_unrecognized
+}
+
+/**
+ * The heading of one side's section.
+ *
+ * 某一面区块的标题。
+ */
+@Composable
+private fun SideTitle(@StringRes title: Int) {
+    Text(
+        text = stringResource(title),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }

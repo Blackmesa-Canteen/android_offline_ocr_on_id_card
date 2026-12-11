@@ -7,8 +7,8 @@
 ## 个人数据
 
 - 仓库、issue、pull request 和评论里都不放身份证图片，真实、样本和合成的都包括在内。唯一例外是
-  虚构演示证件 `testdata/demo-card/front.png`（SHA-256 `3093bd3c5c3b2974…`，完整哈希见其 README），以及
-  `docs/images/` 中 app 扫描它的截图。
+  `testdata/demo-card/` 中的虚构演示证件（正反两面，SHA-256 见其 README），以及 `docs/images/` 中
+  app 扫描它的截图。
 - 测试数据用虚构文字：张三这样的名字，身份证号用未分配的地区码（99xxxx）并带正确的校验位。
 - 日志只记录执行了哪个步骤、耗时多久，不记录读到的内容。
 - 识别问题请用文字描述，并使用虚构内容。

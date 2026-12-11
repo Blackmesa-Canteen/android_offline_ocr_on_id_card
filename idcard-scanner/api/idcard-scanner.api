@@ -25,6 +25,7 @@ public final class io/github/blackmesacanteen/idcardocr/scanner/FrameHint : java
 	public static final field NONE Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
 	public static final field NO_CARD Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
 	public static final field TOO_DARK Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public static final field TURN_CARD Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
 	public static fun values ()[Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
@@ -58,8 +59,8 @@ public abstract interface class io/github/blackmesacanteen/idcardocr/scanner/Fra
 public final class io/github/blackmesacanteen/idcardocr/scanner/IdCardScanner : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/blackmesacanteen/idcardocr/scanner/IdCardScanner$Companion;
 	public static final field DEFAULT_TIMEOUT_MILLIS J
-	public fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/OcrEngine;Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;Lio/github/blackmesacanteen/idcardocr/scanner/FrameQualityGate;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFrontParser;IIJLio/github/blackmesacanteen/idcardocr/scanner/MotionGate;)V
-	public synthetic fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/OcrEngine;Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;Lio/github/blackmesacanteen/idcardocr/scanner/FrameQualityGate;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFrontParser;IIJLio/github/blackmesacanteen/idcardocr/scanner/MotionGate;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/OcrEngine;Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;Lio/github/blackmesacanteen/idcardocr/scanner/FrameQualityGate;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFrontParser;IIJLio/github/blackmesacanteen/idcardocr/scanner/MotionGate;Lio/github/blackmesacanteen/idcardocr/scanner/ScanMode;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBackParser;)V
+	public synthetic fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/OcrEngine;Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;Lio/github/blackmesacanteen/idcardocr/scanner/FrameQualityGate;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFrontParser;IIJLio/github/blackmesacanteen/idcardocr/scanner/MotionGate;Lio/github/blackmesacanteen/idcardocr/scanner/ScanMode;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBackParser;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public final fun process (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress;
 	public final fun reset ()V
@@ -88,30 +89,50 @@ public final class io/github/blackmesacanteen/idcardocr/scanner/RectifiedCard {
 	public final fun getCorners ()Lio/github/blackmesacanteen/idcardocr/core/geometry/Quad;
 }
 
+public final class io/github/blackmesacanteen/idcardocr/scanner/ScanMode : java/lang/Enum {
+	public static final field BACK Lio/github/blackmesacanteen/idcardocr/scanner/ScanMode;
+	public static final field BOTH Lio/github/blackmesacanteen/idcardocr/scanner/ScanMode;
+	public static final field FRONT Lio/github/blackmesacanteen/idcardocr/scanner/ScanMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanMode;
+	public static fun values ()[Lio/github/blackmesacanteen/idcardocr/scanner/ScanMode;
+}
+
 public abstract interface class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
 }
 
 public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete : io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
-	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;)V
-	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
-	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;
-	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;)V
+	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBack ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBack;
 	public final fun getCard ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public final fun getResult ()Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress : io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
-	public fun <init> (Ljava/util/Set;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;)V
-	public final fun component1 ()Ljava/util/Set;
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Ljava/util/Set;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;)V
+	public synthetic fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Ljava/util/Set;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
 	public final fun component2 ()Ljava/util/Set;
-	public final fun component3 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
-	public final fun copy (Ljava/util/Set;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;
-	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;Ljava/util/Set;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;
+	public final fun component3 ()Ljava/util/Set;
+	public final fun component4 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
+	public final fun component5 ()Ljava/util/Set;
+	public final fun component6 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;
+	public final fun component7 ()Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Ljava/util/Set;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Ljava/util/Set;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackPartial ()Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;
+	public final fun getBackStableFields ()Ljava/util/Set;
+	public final fun getCompleted ()Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
 	public final fun getPartial ()Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
 	public final fun getRequired ()Ljava/util/Set;
+	public final fun getSide ()Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
 	public final fun getStableFields ()Ljava/util/Set;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -128,17 +149,57 @@ public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Rej
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$TimedOut : io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
-	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;)V
-	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
-	public final fun component2 ()Ljava/util/Set;
-	public final fun component3 ()Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
-	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$TimedOut;
-	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$TimedOut;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$TimedOut;
+public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$SideComplete : io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;)V
+	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
+	public final fun component2 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
+	public final fun component3 ()Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$SideComplete;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$SideComplete;Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$SideComplete;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCompleted ()Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
+	public final fun getNext ()Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
+	public final fun getSide ()Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$TimedOut : io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;)V
+	public synthetic fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
+	public final fun component2 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
+	public final fun component3 ()Ljava/util/Set;
+	public final fun component4 ()Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public final fun component5 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;
+	public final fun component6 ()Ljava/util/Set;
+	public final fun component7 ()Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$TimedOut;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$TimedOut;Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$TimedOut;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackPartial ()Lio/github/blackmesacanteen/idcardocr/core/idcard/BackPartialResult;
+	public final fun getCompleted ()Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
 	public final fun getLastHint ()Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
 	public final fun getMissing ()Ljava/util/Set;
+	public final fun getMissingBack ()Ljava/util/Set;
 	public final fun getPartial ()Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
+	public final fun getSide ()Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/ScanResult {
+	public fun <init> ()V
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBack;)V
+	public synthetic fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBack;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public final fun component2 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBack;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBack;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBack;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBack ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardBack;
+	public final fun getFront ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public final fun getSides ()Ljava/util/Set;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

@@ -1,7 +1,8 @@
 package io.github.blackmesacanteen.idcardocr.scan
 
-import io.github.blackmesacanteen.idcardocr.core.idcard.PartialResult
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardSide
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
+import io.github.blackmesacanteen.idcardocr.core.idcard.PartialResult
 import io.github.blackmesacanteen.idcardocr.ppocr.OcrStageTimings
 import io.github.blackmesacanteen.idcardocr.scanner.FrameHint
 import io.github.blackmesacanteen.idcardocr.scanner.ScanProgress
@@ -51,7 +52,7 @@ class FrameProbeTest {
     @Test
     fun `toString leaves out the lines`() {
         probe.frameStarted()
-        val text = probe.frameFinished(ScanProgress.InProgress(emptySet(), emptySet(), PartialResult(IdCardFront(), emptyMap()))).toString()
+        val text = probe.frameFinished(ScanProgress.InProgress(CardSide.FRONT, emptySet(), emptySet(), PartialResult(IdCardFront(), emptyMap()))).toString()
         assertEquals(true, text.contains("lines=0"))
     }
 }

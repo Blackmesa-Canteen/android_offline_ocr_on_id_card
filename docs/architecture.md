@@ -1,12 +1,13 @@
 # Architecture
 
-How the app turns a camera frame into the fields on the front of a Chinese resident ID card,
+English | [简体中文](architecture.zh-CN.md)
+
+How the app turns camera frames into the fields on both sides of a Chinese resident ID card,
 without the frame or the text ever leaving the phone's memory.
 
-> Status: this describes the 1.0 design. Until the rewrite is merged, `main` still holds the 0.x
-> Paddle-Lite demo. The Kotlin rewrite (app shell and ID card parsing) and the ONNX Runtime engine
-> land in separate changes; parts still marked *(planned)* are not implemented yet. Accuracy and
-> speed on real phones have not been measured yet.
+> Status: this describes 1.0.0. Parts marked *(planned)* are not implemented yet. Recognition has
+> been checked on one phone (Pixel 10a, Android 17) with the fictional demo card only; accuracy on
+> real cards has not been measured.
 
 ## Principles
 
@@ -82,8 +83,8 @@ without touching the scanner or the parser.
 
 | Module | Kind | Package `io.github.blackmesacanteen.idcardocr.` | Public API (what a consumer uses) |
 | ------ | ---- | ----------------------------------------------- | --------------------------------- |
-| `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`, `InvalidIdNumber`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `PartialResult`, `FieldVote`, `CardField`) |
-| `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`, `MotionGate`; defaults `PassThroughRectifier`, `AcceptAllGate`, `AlwaysSteady`; use case `IdCardScanner` with `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
+| `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`, `InvalidIdNumber`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `PartialResult`, `FieldVote`, `CardField`); back: `IdCardBack` (+ `ValidityPeriod`, `ValidityEnd`, `BackWarning`, `BackField`), `IdCardBackParser`, `BackFrameVoter` (+ `BackVoteResult`, `BackPartialResult`); `CardSide`, `CardSideDetector` |
+| `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`, `MotionGate`; defaults `PassThroughRectifier`, `AcceptAllGate`, `AlwaysSteady`; use case `IdCardScanner` with `ScanMode`, `ScanResult`, `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
 | `:idcard-ppocr` | Android library | `ppocr` | `PpOcrEngine` (an `OcrEngine`: PP-OCRv5 on ONNX Runtime, + `OcrStageTimings`), `OpenCvCardRectifier` (a `CardRectifier`) and `OpenCvQualityGate` (a `FrameQualityGate`) |
 | `:app` | Android application | root, `scan`, `ui`, `ocr` | none: the sample app. Compose screens, CameraX binding, crop to the on-screen guide, `ScanViewModel`, the engine factory (`createOcrEngine`), the open-source licences screen |
 
@@ -135,7 +136,7 @@ coordinates, and keeps frames and text in memory only (no storage, no logs, no n
 
 ### Public API discipline
 
-Both library modules compile with `explicitApi()`: declarations are `internal` unless they are
+All three library modules compile with `explicitApi()`: declarations are `internal` unless they are
 part of what a consumer needs, and every public declaration has KDoc, including its threading and
 ownership contract. The public API is dumped to a committed file, `idcard-core/api/idcard-core.api`
 and `idcard-scanner/api/idcard-scanner.api`, and `./gradlew check` fails when the compiled API no
@@ -436,6 +437,25 @@ fields, and the app shows the result screen as "Scan incomplete" with the reason
 number and why, fields read inconsistently or not at all, no card, the last frame's rejection).
 The time-out uses `System.nanoTime` in the scanner and an injected clock in the unit tests.
 
+### Back side and scan modes
+
+The back (national emblem side) carries 签发机关 (issuing authority) and 有效期限 (validity
+period, two dates or a start date and 长期). `IdCardBackParser` reads each from the row with its
+label, whether OCR returns the label and the value as one box or two, falls back to an unlabelled
+row that looks like the value (an authority ending in 公安局 or 分局, a date range), and
+tolerates misread date separators. It checks the period against the Resident Identity Card Law,
+art. 5 (5, 10 or 20 years, or long-term) and reports `BackWarning`s for a period of another length,
+a start before 1984 (the first issue year) or in the future, and an expired card; it never drops
+a field because of a warning. `BackFrameVoter` votes on the back like `FrameVoter` does on the
+front; both share the internal `VoteWindow`.
+
+`IdCardScanner` takes a `ScanMode`: `FRONT` (the default), `BACK` or `BOTH`. Each frame goes to
+the side `CardSideDetector` finds by counting each side's printed labels; a frame without labels
+counts for the side still needed (front first), and a frame showing a side that is done or not
+wanted is rejected with `FrameHint.TURN_CARD`. In `BOTH` mode, `ScanProgress.SideComplete` comes
+between the sides, the time-out restarts for the second side, and `Complete` carries a
+`ScanResult` with both. The app scans in `BOTH` mode, front and back in either order.
+
 *(planned)* After rectification the card layout is fixed, so each detected line is assigned to a
 field by its position on the card, and lines outside every field area (background pattern,
 emblem, photo) are dropped before parsing.
@@ -551,6 +571,13 @@ certificate fingerprint, so a debug-signed build cannot be published by mistake.
   blurred, saturated patch, darkened), and an end-to-end run with the real models on rendered
   plain text lines (`tools/render_text_sample.py`). The highgui module of that OpenCV build needs
   GTK, so the tests load `libopencv_java.so` and its dependencies directly, without highgui.
+- **End-to-end tests** (`DemoCardEndToEndTest`, instrumented) run the app's pipeline (PP-OCRv5
+  engine, OpenCV rectifier with fallback, OpenCV quality gate, `IdCardScanner`) on frames generated
+  from both sides of the demo card (dark background, small random rotation and scale, fixed seed):
+  the front shows every printed field and flags the invalid ID number but never completes; the back
+  completes with its three warnings; `BOTH` mode asks to turn the card after the first side; the
+  wrong side is rejected with `TURN_CARD`. Ground truth: `testdata/demo-card/front.json` and
+  `back.json`.
 - **Instrumented tests** (`:idcard-ppocr:connectedDebugAndroidTest`, run on an arm64 device, not
   in CI) cover what only a device has: `Bitmap` conversion, the native libraries in the APK and
   the assets, with drawn text and a drawn quadrilateral. `DemoCardBenchmarkTest` runs the whole

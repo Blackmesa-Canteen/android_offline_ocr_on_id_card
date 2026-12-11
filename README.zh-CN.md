@@ -12,7 +12,8 @@
 
 传统功夫机器视觉 + 轻量 OCR 模型，拒绝云端大模型，离线处理。
 
-对准身份证正面，读出姓名、性别、民族、出生日期、住址和公民身份号码。PoC 项目。
+对准身份证，读出正面的姓名、性别、民族、出生日期、住址和公民身份号码，以及背面的签发机关和
+有效期限。PoC 项目。
 
 <p align="center"><img src="docs/images/scan-live-results.jpg" width="320" alt="扫描虚构示例卡：字段实时显示，号码打码并提示校验位不符"></p>
 
@@ -21,12 +22,12 @@
 - **隐私。** 相机画面和识别结果只在内存中，不写入存储或日志。
 - **可验证。** 模型按版本和 SHA-256 锁定；发布包附带校验和、SBOM 和构建来源证明。
 
-> **状态：** 1.0 重写中，尚未发布。旧版 0.x 会把相机画面存到公共存储，已撤下，见
+> **从 0.x 升级？** 旧版会把相机画面存到公共存储，已撤下，见
 > [SECURITY.zh-CN.md](SECURITY.zh-CN.md#legacy-versions-0x)。
 
 ## 安装
 
-Android 8.0+，`arm64-v8a`。1.0 发布后从
+Android 8.0+，`arm64-v8a`。从
 [Releases](https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/releases) 下载，
 [校验方法](docs/verifying-releases.zh-CN.md)。
 
