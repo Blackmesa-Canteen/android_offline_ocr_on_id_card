@@ -13,7 +13,7 @@ Reference: [Gradle: Verifying dependencies](https://docs.gradle.org/9.9.3/usergu
 | --------- | ------- | ------- | ------------ |
 | `com.microsoft.onnxruntime:onnxruntime-android` | 1.32.0 | app (runs the OCR models) | `.aar`, `.pom` |
 | `com.microsoft.onnxruntime:onnxruntime` | 1.32.0 | JVM unit tests | `.jar`, `.pom` |
-| `org.opencv:opencv` | 4.14.0 | app (image processing) | `.aar`, `.module` |
+| `org.opencv:opencv` | 4.14.0 | app (image processing) | `.aar`, `.module`, `.pom` |
 | `org.bytedeco:opencv` | 4.14.0-1.5.14 | JVM unit tests | `.jar`, `-linux-x86_64.jar`, `.pom` |
 | `org.bytedeco:openblas` | 0.3.34-1.5.14 | JVM unit tests | `.jar`, `-linux-x86_64.jar`, `.pom` |
 | `org.bytedeco:javacpp` | 1.5.14 | JVM unit tests | `.jar`, `.pom` |
@@ -63,7 +63,8 @@ The rule, in `<trusted-artifacts>`:
 
    ```sh
    GRADLE_USER_HOME="$(mktemp -d)" ./gradlew --write-verification-metadata sha256 \
-     help check assembleDebug assembleRelease
+     help check assembleDebug assembleRelease \
+     cyclonedxBom --init-script .github/gradle/cyclonedx-init.gradle
    ```
 
    The diff should touch only the components of the updated library; find out why if it does not.
@@ -87,6 +88,9 @@ failures without failing; use it only to collect information, never in CI.
 ## Last check (2026-12-11)
 
 - Generation with `help check assembleDebug assembleRelease` added only the 7 components above.
+- The SBOM task (CycloneDX, used by `release.yml` and now by `ci.yml`) also reads
+  `opencv-4.14.0.pom`; it was missing at first and broke the v1.1.0 release run. Added on
+  2026-12-11, equal to Central's `.sha256` and a direct download.
 - Every pinned file equals a direct download from Maven Central. OpenCV `.aar` and `.module`
   match Central's `.sha256` and `.sha1`; all ONNX Runtime and `org.bytedeco` files match Central's
   `.sha1` (no `.sha256` published).

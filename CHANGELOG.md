@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The release workflow's SBOM step failed dependency verification because `opencv-4.14.0.pom`
+  was not pinned, so v1.1.0 has no GitHub release (its JitPack libraries are fine). CI now builds
+  the SBOM on every pull request.
+
 ## [1.1.0] - 2026-12-11
 
 ### Changed (breaking for library users)

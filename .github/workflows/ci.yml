@@ -43,6 +43,11 @@ jobs:
       - name: Unit tests, Android lint, debug build
         run: ./gradlew check assembleDebug --continue --stacktrace
 
+      # The release workflow builds this SBOM; building it here too means a dependency it reads
+      # (and dependency verification of it) fails in the pull request, not at release time.
+      - name: SBOM (as in the release workflow)
+        run: ./gradlew cyclonedxBom --init-script .github/gradle/cyclonedx-init.gradle --stacktrace
+
       - name: Upload test and lint reports
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
