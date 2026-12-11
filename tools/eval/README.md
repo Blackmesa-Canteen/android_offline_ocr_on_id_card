@@ -6,8 +6,9 @@ compares three front ends: **A** raw frame, **B** classical card rectifier (856�
 
 ## Rules
 
-- Images (source, variants, crops, debug renders) and models live **only** in the eval directory
-  outside the repository (default `~/Dev/idcard-eval`). Never copy one into a git repository.
+- The source card is the repository's fictional demo card (`testdata/demo-card/`), mounted
+  read-only. Variants, crops, debug renders and models go to the git-ignored `build/eval` (or
+  `EVAL_DIR`); never commit them.
 - Variants simulate capture conditions only: placement, scale, tilt, rotation, background, blur,
   noise, exposure, colour temperature, glare, JPEG. Card text, digits and the portrait are never
   edited and no text is drawn.
@@ -17,10 +18,10 @@ compares three front ends: **A** raw frame, **B** classical card rectifier (856�
 ## Run
 
 ```sh
-# eval dir: source/<image>.jpg and a hand-written ground_truth.json
-# (prepare.py creates an empty template on first run)
 export PODMAN="host-spawn podman"      # inside a toolbox; omit on the host
-tools/eval/run.sh prepare.py           # models (SHA-256 checked), front crop, ground truth check
+tools/eval/run.sh prepare.py           # models (SHA-256 checked), demo card and its ground truth
+# another card: tools/eval/run.sh prepare.py --source /data/page.jpg, with a hand-written
+# /data/ground_truth.json (prepare.py creates an empty template)
 tools/eval/run.sh augment.py -n 300    # variants/vNNNN.jpg + variants/variants.csv (fixed seed)
 tools/eval/run.sh evaluate.py          # results.csv + summary
 tools/eval/run.sh evaluate.py --summary-only
@@ -28,7 +29,8 @@ tools/eval/run.sh evaluate.py --rectifier-sweep   # rectifier parameter grid, no
 ```
 
 `run.sh` starts a throwaway `python:3.12-slim` container (pinned digest), installs
-`requirements.txt`, mounts the eval dir at `/data` and this directory read-only at `/work`.
+`requirements.txt`, mounts the eval dir at `/data`, and this directory and `testdata/` read-only
+at `/work` and `/testdata`.
 
 ## Reading the summary
 
@@ -54,8 +56,8 @@ tools/eval/run.sh evaluate.py --rectifier-sweep   # rectifier parameter grid, no
 
 ## 规则
 
-- 图像（源图、变体、裁剪、调试图）与模型**只**存放在仓库之外的评测目录（默认
-  `~/Dev/idcard-eval`）。不要把任何图像复制进 git 仓库。
+- 源卡片是仓库中的虚构演示证件（`testdata/demo-card/`），以只读方式挂载。变体、裁剪、调试图
+  与模型写到被 git 忽略的 `build/eval`（或 `EVAL_DIR`）；不要提交它们。
 - 变体只模拟拍摄条件：摆放、缩放、透视、旋转、背景、模糊、噪声、曝光、色温、眩光、JPEG。
   从不修改卡面文字、数字或头像，也不绘制任何文字。
 - 输出只有指标。`results.csv` 与汇总只包含 CER、完全匹配标记、身份证号长度与校验结果、
@@ -64,8 +66,9 @@ tools/eval/run.sh evaluate.py --rectifier-sweep   # rectifier parameter grid, no
 ## 运行
 
 命令见上文英文部分。`run.sh` 启动一次性的 `python:3.12-slim` 容器（固定摘要），安装
-`requirements.txt`，把评测目录挂载到 `/data`，本目录以只读方式挂载到 `/work`。
-`ground_truth.json` 需人工转录；首次运行 `prepare.py` 会生成空模板。
+`requirements.txt`，把评测目录挂载到 `/data`，本目录和 `testdata/` 以只读方式挂载到 `/work` 和
+`/testdata`。默认使用演示证件及其标注 `front.json`；用 `--source` 评测其他卡片时，
+`ground_truth.json` 需人工转录（`prepare.py` 会生成空模板）。
 
 ## 如何阅读汇总
 

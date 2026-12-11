@@ -1,6 +1,13 @@
-"""Fetch and verify the models, cut the upright front card out of the source page, check the ground truth.
+"""Fetch and verify the models, take the upright front card, check the ground truth.
 
-获取并校验模型，从源图中裁出正立的卡片正面，检查标注。
+By default the card is the repository's demo card (testdata/demo-card/front.png, already cropped)
+and the ground truth is testdata/demo-card/front.json. With --source PAGE, the front is found on a
+photo or scan of a page instead, and the ground truth must be written by hand.
+
+获取并校验模型，取得正立的卡片正面，检查标注。
+
+默认使用仓库中的演示证件（testdata/demo-card/front.png，已裁好），标注为
+testdata/demo-card/front.json。使用 --source PAGE 时，改为从一页照片或扫描件中查找正面，标注需手写。
 
 Output (eval dir only): front.png, front.json, debug/source_cards.png.
 Never prints field values: only field names, lengths and whether the ID checksum passes.
@@ -58,14 +65,28 @@ def find_cards(page):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--source", default=os.path.join(pl.EVAL_DIR, "source", "demo_idcard.jpg"))
+    ap.add_argument("--source", help="a page with the card on it; default: the repository's demo card")
     args = ap.parse_args()
 
     pl.fetch_models()
-    page = cv2.imread(args.source)
-    if page is None:
-        raise SystemExit(f"cannot read {args.source}")
-    quads = find_cards(page)
+    testdata = os.path.join(os.environ.get("TESTDATA", "/testdata"), "demo-card")
+    if args.source is None:
+        # The demo card is already an upright crop: the whole image is the card.
+        # 演示证件已经是正立的裁剪图：整张图就是卡片。
+        args.source = os.path.join(testdata, "front.png")
+        page = cv2.imread(args.source)
+        if page is None:
+            raise SystemExit(f"cannot read {args.source}")
+        h0, w0 = page.shape[:2]
+        quads = [np.float32([[0, 0], [w0, 0], [w0, h0], [0, h0]])]
+        gt_path = os.path.join(pl.EVAL_DIR, "ground_truth.json")
+        with open(os.path.join(testdata, "front.json")) as src, open(gt_path, "w") as dst:
+            dst.write(src.read())
+    else:
+        page = cv2.imread(args.source)
+        if page is None:
+            raise SystemExit(f"cannot read {args.source}")
+        quads = find_cards(page)
     print(f"source {page.shape[1]}x{page.shape[0]} px, card candidates: {len(quads)}")
 
     ocr = pl.PPOCRv5()
