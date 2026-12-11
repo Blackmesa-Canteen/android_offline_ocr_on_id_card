@@ -51,8 +51,12 @@ public interface CardRectifier {
  *
  * @property bitmap the upright card, ID-1 aspect ratio. / 摆正后的卡片，ID-1 宽高比。
  * @property corners where the card was found, in the frame's pixel coordinates; null if the
- *   rectifier does not know (for example [PassThroughRectifier]). / 卡片在帧中的位置（帧的像素
- *   坐标）；矫正器不知道时为 null（例如 [PassThroughRectifier]）。
+ *   rectifier does not know (for example [PassThroughRectifier]). When it is set, [bitmap] must be
+ *   exactly the upright card, edge to edge: [IdCardScanner] then drops OCR lines outside the
+ *   card's field areas ([io.github.blackmesacanteen.idcardocr.core.idcard.CardLayout]). / 卡片在帧
+ *   中的位置（帧的像素坐标）；矫正器不知道时为 null（例如 [PassThroughRectifier]）。设置了该值时，
+ *   [bitmap] 必须恰好是摆正的整张卡片（边缘对齐）：[IdCardScanner] 随后会丢弃卡片字段区域之外的
+ *   OCR 文本行（[io.github.blackmesacanteen.idcardocr.core.idcard.CardLayout]）。
  */
 public class RectifiedCard(
     public val bitmap: Bitmap,

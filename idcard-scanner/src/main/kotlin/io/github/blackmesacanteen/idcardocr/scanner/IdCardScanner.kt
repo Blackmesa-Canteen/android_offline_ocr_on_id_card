@@ -12,7 +12,9 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
  * of the first accepted frame.
  * For each frame: [MotionGate] → [CardRectifier] → [FrameQualityGate] → [OcrEngine] →
  * [IdCardFrontParser] → [FrameVoter], with the gate's [FrameQuality.sharpness] as the frame's vote
- * weight.
+ * weight. If the rectifier found the card ([RectifiedCard.corners] not null), OCR lines outside
+ * the field areas of the side shown are dropped before parsing
+ * ([io.github.blackmesacanteen.idcardocr.core.idcard.CardLayout]).
  *
  * Threading: single-threaded by contract. Call [process], [reset] and [close] from one thread at
  * a time (in practice the camera analysis thread); the scanner does no locking, and it calls the
@@ -35,7 +37,9 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
  * 扫描用例：把相机帧序列转换为一个 [ScanProgress.Complete] 结果；若从第一帧被接受起
  * [timeoutMillis] 内仍未得到完整结果，则返回带有已读内容的 [ScanProgress.TimedOut]。每一帧依次经过 [MotionGate] →
  * [CardRectifier] → [FrameQualityGate] → [OcrEngine] → [IdCardFrontParser] → [FrameVoter]，并以质量门的
- * [FrameQuality.sharpness] 作为该帧的投票权重。
+ * [FrameQuality.sharpness] 作为该帧的投票权重。若矫正器找到了卡片（[RectifiedCard.corners] 不为
+ * null），所示那一面字段区域之外的 OCR 文本行在解析前被丢弃
+ * （[io.github.blackmesacanteen.idcardocr.core.idcard.CardLayout]）。
  *
  * 线程：约定为单线程使用。[process]、[reset] 和 [close] 同一时间只能由一个线程调用（实际中是相机
  * 分析线程）；扫描器不加锁，且只在调用线程上调用各端口。返回的 [ScanProgress] 不可变，可以交给
@@ -95,7 +99,9 @@ public class IdCardScanner(
 
     private val pipeline = ScanPipeline<Bitmap>(
         isSteady = motionGate::isSteady,
-        rectify = { rectifier.rectify(it)?.bitmap },
+        rectify = { frame ->
+            rectifier.rectify(frame)?.let { CardImage(it.bitmap, it.corners != null, it.bitmap.width, it.bitmap.height) }
+        },
         checkQuality = qualityGate::check,
         recognize = engine::recognize,
         release = Bitmap::recycle,

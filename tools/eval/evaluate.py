@@ -1,6 +1,6 @@
-"""Run front ends A/B/C on every variant, score per-field CER, write results.csv and print a summary.
+"""Run the front ends on every variant, score per-field CER, write results.csv and print a summary.
 
-在每个变体上运行前端 A/B/C，按字段计算 CER，写出 results.csv 并打印汇总。
+在每个变体上运行各前端，按字段计算 CER，写出 results.csv 并打印汇总。
 
 results.csv holds metrics only (CER, exact match, ID length and checksum result, timings, sharpness);
 recognised text is kept in memory and never written or printed.
@@ -143,7 +143,7 @@ def run(args):
     for n, v in enumerate(variants):
         frame = cv2.imread(os.path.join(var_dir, v["variant"]))
         truth = np.array([float(x) for x in v["quad"].split()], np.float32).reshape(4, 2)
-        res, quad, sharp = pl.run_front_ends(frame, ocr)
+        res, quad, sharp, lum = pl.run_front_ends(frame, ocr)
         err = quad_error(quad, truth)
         for fe in pl.FRONT_ENDS:
             s = score_lines(res[fe]["lines"], gt)
@@ -151,12 +151,13 @@ def run(args):
             row = {"variant": v["variant"], "factor": v["factor"], "levels": v["levels"],
                    "severity": int(v["severity"]), "frame_w": v["frame_w"],
                    "card_w_px": v["card_w_px"], "bg": v["bg"], "bg_mean": v["bg_mean"],
-                   "glare_on_id": v["glare_on_id"],
+                   "glare_on_id": v["glare_on_id"], "gain": v["gain"],
                    "front_end": fe, "rect_found": quad is not None,
                    "rect_err": round(err, 4) if not math.isnan(err) else "",
                    "rect_ok": bool(err < RECT_OK) if not math.isnan(err) else False,
                    "lap_var": round(sharp, 1) if not math.isnan(sharp) else "",
-                   "n_lines": len(res[fe]["lines"])}
+                   "mean_lum": round(lum, 1), "n_lines": len(res[fe]["lines"]),
+                   "n_rec": tm["n_rec"]}
             for f in FIELDS:
                 row[f"cer_{f}"] = round(s[f], 4)
                 row[f"exact_{f}"] = s[f] == 0
@@ -299,12 +300,100 @@ def summary(args):
                   f"of failing frames median "
                   f"{statistics.median(_f(r['lap_var']) for r in no_noise if not good(r)) if any(not good(r) for r in no_noise) else float('nan'):.0f})")
 
-    print("\nMedian ms per stage (this host CPU, indicative only):")
+    compare_summary(rows)
+
+    print("\nMedian ms per stage (this host CPU, indicative only; D's CLAHE is in legacy):")
     for fe in fes:
         g = [r for r in rows if r["front_end"] == fe]
         print(f"  {fe:<19}" + "  ".join(
             f"{k[:-3]} {statistics.median(_f(r[k]) for r in g):.0f}"
             for k in ("rect_ms", "legacy_ms", "det_ms", "rec_ms", "total_ms")))
+
+
+def _exact_all(r):
+    return _mean([float(_b(r[f"exact_{x}"])) for x in FIELDS])
+
+
+def _cer_all(r):
+    return _mean([_f(r[f"cer_{x}"]) for x in FIELDS])
+
+
+def _cells(g):
+    """'exact % over the six fields / mean CER / ID exact %' for rows g. / 六字段完全匹配率 / 平均 CER / 身份证号完全匹配率。"""
+    if not g:
+        return f"{'-':>20}"
+    return (f"{100 * _mean([_exact_all(r) for r in g]):>5.1f} /{_mean([_cer_all(r) for r in g]):>6.3f} /"
+            f"{100 * _mean([float(_b(r['exact_id_number'])) for r in g]):>4.0f}")
+
+
+def compare_summary(rows):
+    """B vs B_layout vs D (CLAHE): overall, by exposure and by measured brightness, and D applied
+    only below a brightness threshold.
+
+    B、B_layout 与 D（CLAHE）的比较：总体、按曝光与按实测亮度分组，以及仅在亮度低于阈值时使用 D。
+    """
+    by = {}
+    for r in rows:
+        by.setdefault(r["front_end"], {})[r["variant"]] = r
+    fes = [fe for fe in ("B_rectified", "B_layout", "D_clahe") if fe in by]
+    if len(fes) < 2:
+        return
+    variants = list(by["B_rectified"])
+    print("\nExact match per field, % of variants (B vs B_layout vs D):")
+    print(f"{'front end':<14}" + "".join(f"{SHORT[f]:>7}" for f in FIELDS) +
+          f"{'all%':>7}{'CER':>7}{'lines':>7}{'rec in':>7}{'rec ms':>8}")
+    for fe in fes:
+        g = [by[fe][v] for v in variants]
+        print(f"{fe:<14}" + "".join(f"{100 * _mean([float(_b(r[f'exact_{x}'])) for r in g]):>7.1f}" for x in FIELDS)
+              + f"{100 * _mean([_exact_all(r) for r in g]):>7.1f}{_mean([_cer_all(r) for r in g]):>7.3f}"
+              + f"{_mean([_f(r['n_lines']) for r in g]):>7.1f}{_mean([_f(r['n_rec']) for r in g]):>7.1f}"
+              + f"{statistics.median(_f(r['rec_ms']) for r in g):>8.0f}")
+    if "B_layout" in by:
+        rect = [v for v in variants if _b(by["B_rectified"][v]["rect_found"])]
+        dropped = [_f(by["B_rectified"][v]["n_lines"]) - _f(by["B_layout"][v]["n_lines"]) for v in rect]
+        worse = [v for v in rect if any(_f(by["B_layout"][v][f"cer_{x}"]) > _f(by["B_rectified"][v][f"cer_{x}"]) for x in FIELDS)]
+        better = [v for v in rect if any(_f(by["B_layout"][v][f"cer_{x}"]) < _f(by["B_rectified"][v][f"cer_{x}"]) for x in FIELDS)]
+        print(f"B_layout on {len(rect)} rectified variants: {_mean(dropped):.2f} lines dropped on average "
+              f"(max {max(dropped, default=0):.0f}); a field got worse on {len(worse)}, better on {len(better)}; "
+              f"of those worse, {sum(_b(by['B_rectified'][v]['rect_ok']) for v in worse)} had a correct quad")
+
+    if "D_clahe" not in by:
+        return
+    print("\nB vs D by exposure. Cells: exact % over six fields / mean CER / ID exact %")
+
+    def bucket(r):
+        gain = _f(r["gain"])
+        lvl = next((x.split(":")[1] for x in r["levels"].split(";") if x.startswith("exposure:")), None)
+        if lvl is None:
+            return "no exposure change" if gain == 1.0 else "other"
+        return f"{'dark' if gain < 1 else 'bright'} level {lvl}"
+
+    names = ["no exposure change"] + [f"dark level {k}" for k in "123"] + [f"bright level {k}" for k in "123"]
+    print(f"{'bucket':<20}{'n':>4}{'B':>22}{'D':>22}")
+    for name in names:
+        vs = [v for v in variants if bucket(by["B_rectified"][v]) == name]
+        print(f"{name:<20}{len(vs):>4}{_cells([by['B_rectified'][v] for v in vs]):>22}"
+              f"{_cells([by['D_clahe'][v] for v in vs]):>22}")
+    print(f"{'all':<20}{len(variants):>4}{_cells([by['B_rectified'][v] for v in variants]):>22}"
+          f"{_cells([by['D_clahe'][v] for v in variants]):>22}")
+
+    print("\nB vs D by mean grey level of the image read (the gate rejects below 50):")
+    print(f"{'mean grey':<20}{'n':>4}{'B':>22}{'D':>22}")
+    for lo, hi in ((0, 50), (50, 80), (80, 110), (110, 140), (140, 170), (170, 256)):
+        vs = [v for v in variants if lo <= _f(by["B_rectified"][v]["mean_lum"]) < hi]
+        print(f"{f'{lo}-{hi}':<20}{len(vs):>4}{_cells([by['B_rectified'][v] for v in vs]):>22}"
+              f"{_cells([by['D_clahe'][v] for v in vs]):>22}")
+
+    print("\nD only when the mean grey level is below t, else B (variants the gate accepts, grey >= 50):")
+    accepted = [v for v in variants if _f(by["B_rectified"][v]["mean_lum"]) >= 50]
+    print(f"{'t':>5}{'n<t':>5}{'all':>22}{'below t':>22}{'B below t':>22}")
+    for t in (70, 90, 110, 130):
+        pick = {v: by["D_clahe"][v] if _f(by["B_rectified"][v]["mean_lum"]) < t else by["B_rectified"][v]
+                for v in accepted}
+        low = [v for v in accepted if _f(by["B_rectified"][v]["mean_lum"]) < t]
+        print(f"{t:>5}{len(low):>5}{_cells(list(pick.values())):>22}{_cells([pick[v] for v in low]):>22}"
+              f"{_cells([by['B_rectified'][v] for v in low]):>22}")
+    print(f"{'B':>5}{'':>5}{_cells([by['B_rectified'][v] for v in accepted]):>22}")
 
 
 def rectifier_sweep(args):
