@@ -61,63 +61,134 @@ flowchart LR
 
 ## Modules and packages
 
-Single Gradle module `app`, package `io.github.blackmesacanteen.idcardocr`.
+Four Gradle modules, arranged as ports and adapters: the domain and the use case in the middle
+know nothing about cameras, UI or OCR runtimes, and the outer modules plug into their interfaces.
 
-| Package   | Android-free | Role |
-| --------- | :----------: | ---- |
-| `ui/`     | no  | Compose screens (permission, scan, result), `ScanViewModel`, CameraX binding, torch |
-| `ocr/`    | no  | `OcrEngine` interface, `TextLine`, `Quad`/`Point`; engine factory; *(planned)* `OnnxOcrEngine` |
-| `vision/` | no  | *(planned)* OpenCV steps: card corners and rectification, sharpness and glare checks, DB post-processing, line crops |
-| `ocr/ctc/`| yes | *(planned)* CTC greedy decoding against the model dictionary |
-| `idcard/` | yes | `IdNumber`, `Ethnicity`, `IdCardFrontParser`, `FrameVoter` |
+```mermaid
+flowchart BT
+    CORE[":idcard-core<br/>Kotlin/JVM, no Android"]
+    SCAN[":idcard-scanner<br/>Android library: ports + use case"]
+    PP[":idcard-ppocr <i>(planned)</i><br/>ONNX Runtime + OpenCV adapter"]
+    APP[":app<br/>Compose + CameraX sample app"]
+    SCAN --> CORE
+    PP --> SCAN
+    APP --> SCAN
+    APP -.-> PP
+```
 
-Packages marked Android-free use only the Kotlin standard library, so they are covered by plain
-JVM unit tests with no device or emulator. `vision/` needs OpenCV's native library, so it is
-tested with instrumented tests on a device or emulator.
+Arrows point from a module to what it depends on. Each module depends only on the ones below it,
+so the domain rules can be tested and reused without Android, and the OCR runtime can be replaced
+without touching the scanner or the parser.
+
+| Module | Kind | Package `io.github.blackmesacanteen.idcardocr.` | Public API (what a consumer uses) |
+| ------ | ---- | ----------------------------------------------- | --------------------------------- |
+| `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `CardField`) |
+| `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`; defaults `PassThroughRectifier`, `AcceptAllGate`; use case `IdCardScanner` with `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
+| `:idcard-ppocr` *(planned)* | Android library | `ppocr` | An `OcrEngine` (PP-OCRv5 on ONNX Runtime), a `CardRectifier` and a `FrameQualityGate` (OpenCV) |
+| `:app` | Android application | root, `scan`, `ui`, `ocr` | none: the sample app. Compose screens, CameraX binding, crop to the on-screen guide, `ScanViewModel`, the engine factory (`NoOpOcrEngine` until `:idcard-ppocr` lands) |
+
+- **`:idcard-core`** uses only the Kotlin standard library and `java.time`. Everything in it is
+  immutable or documented as single-threaded (`FrameVoter`), and every data type masks personal
+  data in `toString()`. `Ethnicity` and the parser's helpers are `internal`.
+- **`:idcard-scanner`** depends on `:idcard-core` (as `api`, since its signatures use core types)
+  and on the Android SDK for `Bitmap`; no AndroidX, CameraX, Compose, ONNX Runtime or OpenCV.
+  `IdCardScanner.process(frame)` runs one frame through rectify → quality gate → OCR → parse →
+  weighted vote and returns `Rejected(hint)`, `InProgress(stableFields, required)` or
+  `Complete(card)`. It is single-threaded by contract, never logs, and owns the bitmaps it
+  creates (the rectified card) but never the caller's frame; the KDoc states these contracts.
+- **`:app`** keeps everything that depends on the camera or the screen: the guide geometry
+  (`CardGuide`) and the crop to it stay here, because they describe what the user sees.
+
+### Plugging in your own OCR engine
+
+Implement the port and hand it to the use case; nothing else changes:
+
+```kotlin
+class MyOcrEngine : OcrEngine {
+    override fun recognize(image: Bitmap): List<TextLine> =
+        myOcr.run(image).map { TextLine(it.text, it.score, Quad.fromRect(it.l, it.t, it.r, it.b)) }
+
+    override fun close() = myOcr.release()
+}
+
+val scanner = IdCardScanner(engine = MyOcrEngine())   // on the analysis thread
+when (val progress = scanner.process(croppedFrame)) {
+    is ScanProgress.Complete -> show(progress.card)
+    is ScanProgress.InProgress -> showProgress(progress.stableFields, progress.required)
+    is ScanProgress.Rejected -> showHint(progress.hint)
+}
+scanner.close()                                       // also closes MyOcrEngine
+```
+
+The engine must follow the `OcrEngine` contract: called on one background thread, reads the image
+only during the call (no recycling, no retained reference), returns boxes in the image's pixel
+coordinates, and keeps frames and text in memory only (no storage, no logs, no network). A
+`CardRectifier` or `FrameQualityGate` is plugged in the same way through the constructor.
+
+### Public API discipline
+
+Both library modules compile with `explicitApi()`: declarations are `internal` unless they are
+part of what a consumer needs, and every public declaration has KDoc, including its threading and
+ownership contract. The public API is dumped to a committed file, `idcard-core/api/idcard-core.api`
+and `idcard-scanner/api/idcard-scanner.api`, and `./gradlew check` fails when the compiled API no
+longer matches it (`checkKotlinAbi`). After an intended API change, run
+`./gradlew updateKotlinAbi` and commit the updated dump with the change, so the review shows it.
+
+`:idcard-core` uses Kotlin's built-in ABI validation (`kotlin { abiValidation() }`). With AGP's
+built-in Kotlin, Kotlin 2.4.21 registers those tasks for an Android library but does not feed them
+the compiled classes, so `:idcard-scanner` registers the public task types of the standalone
+binary-compatibility-validator on its release classes instead, under the same task names and with
+the same dump format (details in `idcard-scanner/build.gradle.kts`).
+
+### Conventions
+
+Code comments and KDoc are bilingual: English first, then Simplified Chinese with the same
+meaning.
 
 ## One frame, step by step
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as CameraX analyzer thread
+    participant C as CameraX analyzer thread (ScanViewModel)
+    participant S as IdCardScanner
+    participant R as CardRectifier + FrameQualityGate
     participant E as OcrEngine
-    participant P as IdCardFrontParser
-    participant V as FrameVoter
-    participant VM as ScanViewModel
+    participant PV as IdCardFrontParser + FrameVoter
     participant UI as Compose UI
 
-    C->>C: ImageProxy → Bitmap, rotate, crop to guide
-    C->>C: find card corners, rectify, check sharpness and glare
-    opt frame rejected
-        C-->>VM: hint (hold still, tilt to avoid glare)
+    C->>C: ImageProxy → Bitmap, rotate, crop to guide, imageProxy.close()
+    C->>S: process(crop)
+    S->>R: rectify(crop), check(card)
+    opt no card, or frame rejected
+        S-->>C: Rejected(hint)
+        C->>UI: show the hint (hold still, tilt to avoid glare)
     end
-    C->>E: recognize(card)
+    S->>E: recognize(card)
     E->>E: det → boxes → crops → (orientation) → rec
-    E-->>C: List<TextLine>
-    C->>C: bitmap.recycle(), imageProxy.close()
-    C->>P: parse(lines)
-    P-->>C: IdCardFront + warnings
-    C->>V: add(result)
-    alt all required fields stable
-        V-->>VM: complete IdCardFront
-        VM->>UI: navigate to result (in memory)
-        VM->>C: stop analysis
-    else not yet
-        V-->>VM: progress (fields found so far)
-        VM->>UI: update hints
+    E-->>S: List<TextLine>
+    S->>S: recycle the rectified card if it is a new bitmap
+    S->>PV: parse(lines), add(result, weight = sharpness)
+    S-->>C: InProgress(stable, required) or Complete(card)
+    C->>C: crop.recycle()
+    alt Complete
+        C->>UI: show the result (in memory)
+        Note over C,UI: the camera is unbound while the result is shown
+    else InProgress
+        C->>UI: update progress
     end
 ```
 
 `ImageAnalysis` uses `STRATEGY_KEEP_ONLY_LATEST`, so a slow phone drops frames instead of
-queueing them. The engine is created once, off the main thread, and closed with the ViewModel.
+queueing them. The scanner (and with it the engine) is created once on the analysis thread and
+closed there when the ViewModel is cleared.
 
 ## OCR engine *(planned)*
 
 | Stage | Model / code | Input | Notes |
 | ----- | ------------ | ----- | ----- |
 | Detection | `PP-OCRv5_mobile_det` (4.8 MB) | BGR, /255, ImageNet mean/std, NCHW, sides rounded to ×32 | Outputs a text-probability map |
-| Post-process | OpenCV, `vision/` | probability map | threshold 0.3, box score ≥ 0.6, unclip ratio 1.5 (PaddleOCR defaults) |
+| Post-process | OpenCV, `:idcard-ppocr` | probability map | threshold 0.3, box score ≥ 0.6, unclip ratio 1.5 (PaddleOCR defaults) |
 | Line crop | OpenCV `warpPerspective`, bicubic, replicated border | 4-point box | Same call as PaddleOCR's `get_rotate_crop_image` |
 | Orientation | `PP-LCNet_x0_25_textline_ori` (1 MB) | 160×80 | Flips upside-down lines; optional |
 | Recognition | `PP-OCRv5_mobile_rec` (16.5 MB) | height 48, dynamic width, (x/255 − 0.5)/0.5 | CTC; dictionary of 18,383 characters including rare name characters |
@@ -171,9 +242,13 @@ flowchart TD
 
 `FrameVoter` keeps the last M parsed results (default 5) and treats a field as stable when the
 same value appears in N of them (default 3). A scan is complete when the name, ethnicity,
-address and a checksum-valid ID number are all stable. *(planned)* Votes are weighted by frame
-sharpness: on MIDV-500, focus-weighted integration of per-frame results lowered the mean error
-from 0.0634 (unweighted) to 0.0510 (Petrova, Bulatov, Arlazarov, ICMV 2019, arXiv 1911.12028).
+address and a checksum-valid ID number are all stable. Each frame carries a weight in 0..1, the
+`FrameQuality.sharpness` from the quality gate: a value is stable when the weights of the frames
+that read it add up to N, so with all weights at 1.0 this is plain N of M, and since no weight
+exceeds 1.0 a value always needs at least N frames. Focus-weighted integration of per-frame
+results lowered the mean error on MIDV-500 from 0.0634 (unweighted) to 0.0510 (Petrova, Bulatov,
+Arlazarov, ICMV 2019, arXiv 1911.12028). *(planned)* The OpenCV quality gate supplies the
+sharpness; until then every frame is accepted at weight 1.0.
 
 *(planned)* After rectification the card layout is fixed, so each detected line is assigned to a
 field by its position on the card, and lines outside every field area (background pattern,
@@ -196,8 +271,9 @@ emblem, photo) are dropped before parsing.
 | Images or text left on storage | No storage permissions; nothing written to files or preferences; bitmaps recycled after each frame |
 | Text in logcat | Recognised text, ID numbers, names and addresses are never logged, including in debug builds |
 | Backups | `android:allowBackup="false"` |
-| Screenshots and recents | `FLAG_SECURE` while a result is shown |
-| Shoulder surfing | ID number masked by default (`110101********1234`); "Scan again" clears the data |
+| Screenshots and recents | `FLAG_SECURE` on the whole window for the app's lifetime: the camera preview shows the card, so every screen is covered, not only the result |
+| Shoulder surfing | ID number masked by default (`110101********1234`); "Scan again" and Back clear the data |
+| Data left in memory | Results (and partial votes) are cleared when the app goes to the background, though not on a configuration change such as rotation |
 | Tampered model or library | Model URLs pinned to a commit and checked by SHA-256 at build time; Gradle dependency verification for Maven artifacts |
 
 ### Legacy app (v0.2.0-alpha and earlier)
@@ -231,9 +307,15 @@ Updating a model means changing its URL and SHA-256 in one reviewed commit.
 
 ## Testing
 
-- **JVM unit tests** cover `idcard/` and `ocr/ctc/` with hand-written, clearly fictional text
-  (names such as 张三, ID numbers built with a valid checksum).
-- **Instrumented tests** cover `vision/` with generated geometric shapes and ordinary document
+- **JVM unit tests** cover `:idcard-core` (parsing, ID numbers, weighted voting) and the
+  scanner's per-frame logic in `:idcard-scanner`, with hand-written, clearly fictional text (names
+  such as 张三, ID numbers with the unassigned region code 99xxxx and a valid checksum). The
+  scanner is tested through fake ports: a fake engine returns hand-written `TextLine`s. Its frame
+  logic is generic over the image type internally (`ScanPipeline<I>`), because `Bitmap` cannot be
+  created in a plain JVM test; `IdCardScanner` instantiates it with `Bitmap`, so no Robolectric is
+  needed. *(planned)* CTC decoding in `:idcard-ppocr`.
+- **Instrumented tests** cover the OpenCV steps in `:idcard-ppocr` *(planned)* with generated
+  geometric shapes and ordinary document
   images, never cards. The repository contains no image of any ID card, real, specimen or
   synthetic.
 - **On-device checks** are done by the maintainer with their own card and images that stay on

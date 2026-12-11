@@ -1,0 +1,107 @@
+public final class io/github/blackmesacanteen/idcardocr/scanner/AcceptAllGate : io/github/blackmesacanteen/idcardocr/scanner/FrameQualityGate {
+	public static final field INSTANCE Lio/github/blackmesacanteen/idcardocr/scanner/AcceptAllGate;
+	public fun check (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/FrameQuality;
+}
+
+public abstract interface class io/github/blackmesacanteen/idcardocr/scanner/CardRectifier {
+	public abstract fun rectify (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/RectifiedCard;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/FrameHint : java/lang/Enum {
+	public static final field GLARE Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public static final field HOLD_STILL Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public static final field NONE Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public static final field NO_CARD Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public static final field TOO_DARK Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public static fun values ()[Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/FrameQuality {
+	public static final field Companion Lio/github/blackmesacanteen/idcardocr/scanner/FrameQuality$Companion;
+	public fun <init> (ZDLio/github/blackmesacanteen/idcardocr/scanner/FrameHint;)V
+	public synthetic fun <init> (ZDLio/github/blackmesacanteen/idcardocr/scanner/FrameHint;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()D
+	public final fun component3 ()Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public final fun copy (ZDLio/github/blackmesacanteen/idcardocr/scanner/FrameHint;)Lio/github/blackmesacanteen/idcardocr/scanner/FrameQuality;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/FrameQuality;ZDLio/github/blackmesacanteen/idcardocr/scanner/FrameHint;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/FrameQuality;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAccepted ()Z
+	public final fun getHint ()Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public final fun getSharpness ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/FrameQuality$Companion {
+	public final fun getACCEPTED ()Lio/github/blackmesacanteen/idcardocr/scanner/FrameQuality;
+}
+
+public abstract interface class io/github/blackmesacanteen/idcardocr/scanner/FrameQualityGate {
+	public abstract fun check (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/FrameQuality;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/IdCardScanner : java/lang/AutoCloseable {
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/OcrEngine;Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;Lio/github/blackmesacanteen/idcardocr/scanner/FrameQualityGate;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFrontParser;II)V
+	public synthetic fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/OcrEngine;Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;Lio/github/blackmesacanteen/idcardocr/scanner/FrameQualityGate;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFrontParser;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public final fun process (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress;
+	public final fun reset ()V
+}
+
+public abstract interface class io/github/blackmesacanteen/idcardocr/scanner/OcrEngine : java/lang/AutoCloseable {
+	public abstract fun recognize (Landroid/graphics/Bitmap;)Ljava/util/List;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/PassThroughRectifier : io/github/blackmesacanteen/idcardocr/scanner/CardRectifier {
+	public static final field INSTANCE Lio/github/blackmesacanteen/idcardocr/scanner/PassThroughRectifier;
+	public fun rectify (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/RectifiedCard;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/RectifiedCard {
+	public fun <init> (Landroid/graphics/Bitmap;Lio/github/blackmesacanteen/idcardocr/core/geometry/Quad;)V
+	public synthetic fun <init> (Landroid/graphics/Bitmap;Lio/github/blackmesacanteen/idcardocr/core/geometry/Quad;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBitmap ()Landroid/graphics/Bitmap;
+	public final fun getCorners ()Lio/github/blackmesacanteen/idcardocr/core/geometry/Quad;
+}
+
+public abstract interface class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete : io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;)V
+	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Complete;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCard ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress : io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun copy (Ljava/util/Set;Ljava/util/Set;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;Ljava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$InProgress;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRequired ()Ljava/util/Set;
+	public final fun getStableFields ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Rejected : io/github/blackmesacanteen/idcardocr/scanner/ScanProgress {
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;)V
+	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Rejected;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Rejected;Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/scanner/ScanProgress$Rejected;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHint ()Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

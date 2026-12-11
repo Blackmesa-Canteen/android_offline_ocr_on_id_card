@@ -1,45 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ocr_db_crnn</string>
-    <!-- Face detector -->
-    <string name="FDT_CHOOSE_PRE_INSTALLED_MODEL_KEY">FDT_CHOOSE_INSTALLED_MODEL_KEY</string>
-    <string name="FDT_ENABLE_CUSTOM_SETTINGS_KEY">FDT_ENABLE_CUSTOM_SETTINGS_KEY</string>
-    <string name="FDT_MODEL_DIR_KEY">FDT_MODEL_DIR_KEY</string>
-    <string name="FDT_CPU_THREAD_NUM_KEY">FDT_CPU_THREAD_NUM_KEY</string>
-    <string name="FDT_CPU_POWER_MODE_KEY">FDT_CPU_POWER_MODE_KEY</string>
-    <string name="FDT_INPUT_SCALE_KEY">FDT_INPUT_SCALE_KEY</string>
-    <string name="FDT_INPUT_MEAN_KEY">FDT_INPUT_MEAN_KEY</string>
-    <string name="FDT_INPUT_STD_KEY">FDT_INPUT_STD_KEY</string>
-    <string name="FDT_SCORE_THRESHOLD_KEY">FDT_SCORE_THRESHOLD_KEY</string>
-    <string name="FDT_MODEL_DIR_DEFAULT">models/face_detector_for_cpu</string>
-    <string name="FDT_CPU_THREAD_NUM_DEFAULT">1</string>
-    <string name="FDT_CPU_POWER_MODE_DEFAULT">LITE_POWER_HIGH</string>
-    <string name="FDT_INPUT_SCALE_DEFAULT">0.25</string>
-    <string name="FDT_INPUT_MEAN_DEFAULT">0.407843,0.694118,0.482353</string>
-    <string name="FDT_INPUT_STD_DEFAULT">0.5,0.5,0.5</string>
-    <string name="FDT_SCORE_THRESHOLD_DEFAULT">0.7</string>
-    <!-- Face keypoints detector -->
-    <string name="FKP_CHOOSE_PRE_INSTALLED_MODEL_KEY">FKP_CHOOSE_INSTALLED_MODEL_KEY</string>
-    <string name="FKP_ENABLE_CUSTOM_SETTINGS_KEY">FKP_ENABLE_CUSTOM_SETTINGS_KEY</string>
-    <string name="FKP_MODEL_DIR_KEY">FKP_MODEL_DIR_KEY</string>
-    <string name="FKP_CPU_THREAD_NUM_KEY">FKP_CPU_THREAD_NUM_KEY</string>
-    <string name="FKP_CPU_POWER_MODE_KEY">FKP_CPU_POWER_MODE_KEY</string>
-    <string name="FKP_INPUT_WIDTH_KEY">FKP_INPUT_WIDTH_KEY</string>
-    <string name="FKP_INPUT_HEIGHT_KEY">FKP_INPUT_HEIGHT_KEY</string>
-    <string name="FKP_INPUT_MEAN_KEY">FKP_INPUT_MEAN_KEY</string>
-    <string name="FKP_INPUT_STD_KEY">FKP_INPUT_STD_KEY</string>
-    <string name="FKP_MODEL_DIR_DEFAULT">models/facekeypoints_detector_for_cpu</string>
-    <string name="FKP_CPU_THREAD_NUM_DEFAULT">1</string>
-    <string name="FKP_CPU_POWER_MODE_DEFAULT">LITE_POWER_HIGH</string>
-    <string name="FKP_INPUT_WIDTH_DEFAULT">60</string>
-    <string name="FKP_INPUT_HEIGHT_DEFAULT">60</string>
-    <string name="title_activity_input">InputActivity</string>
-    <string name="prompt_email">Email</string>
-    <string name="prompt_password">Password</string>
-    <string name="action_sign_in">Sign in or register</string>
-    <string name="action_sign_in_short">Sign in</string>
-    <string name="welcome">"Welcome !"</string>
-    <string name="invalid_username">Not a valid username</string>
-    <string name="invalid_password">Password must be >5 characters</string>
-    <string name="login_failed">"Login failed"</string>
-</resources>
+    <string name="app_name">ID Card OCR</string>
 
+    <string name="permission_title">Camera access</string>
+    <string name="permission_rationale">The camera is used to read the front of a Chinese resident ID card. Frames are processed on this device only: nothing is stored or sent anywhere, and the app has no network access.</string>
+    <string name="permission_denied">Camera access is turned off for this app. To scan a card, allow the camera in the app settings.</string>
+    <string name="permission_grant">Allow camera</string>
+    <string name="permission_open_settings">Open app settings</string>
+
+    <string name="scan_hint">Place the photo side of the ID card inside the frame</string>
+    <string name="scan_hint_no_card">No card found. Place the photo side inside the frame</string>
+    <string name="scan_hint_hold_still">Hold the phone and the card still</string>
+    <string name="scan_hint_glare">Tilt the card slightly to avoid reflections</string>
+    <string name="scan_hint_too_dark">Too dark. Add light or turn on the torch</string>
+    <string name="scan_progress">Fields read: %1$d of %2$d</string>
+    <string name="scan_camera_unavailable">The camera could not be started.</string>
+    <string name="torch_turn_on">Turn on torch</string>
+    <string name="torch_turn_off">Turn off torch</string>
+
+    <string name="result_title">Recognised fields</string>
+    <string name="field_name">Name</string>
+    <string name="field_gender">Gender</string>
+    <string name="field_ethnicity">Ethnicity</string>
+    <string name="field_birth_date">Date of birth</string>
+    <string name="field_address">Address</string>
+    <string name="field_id_number">ID number</string>
+    <string name="field_missing">Not recognised</string>
+    <string name="gender_male">Male</string>
+    <string name="gender_female">Female</string>
+    <string name="id_number_show">Show ID number</string>
+    <string name="id_number_hide">Hide ID number</string>
+    <string name="id_number_tap_to_show">Tap to show the full number</string>
+    <string name="id_number_tap_to_hide">Tap to hide the number</string>
+
+    <string name="warnings_title">Check these on the card</string>
+    <string name="warning_gender_mismatch">The printed gender does not match the ID number.</string>
+    <string name="warning_birth_date_mismatch">The printed date of birth does not match the ID number.</string>
+    <string name="warning_id_number_invalid">The ID number could not be read as a valid number.</string>
+    <string name="warning_id_number_corrected">Some characters of the ID number were corrected (for example O to 0).</string>
+    <string name="warning_ethnicity_unrecognized">The ethnicity was not recognised.</string>
+
+    <string name="scan_again">Scan again</string>
+</resources>

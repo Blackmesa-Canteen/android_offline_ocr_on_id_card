@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A card outline with a photo box and text lines, inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:pathData="M33,38 L75,38 Q79,38 79,42 L79,66 Q79,70 75,70 L33,70 Q29,70 29,66 L29,42 Q29,38 33,38 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62,44 L73,44 L73,58 L62,58 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35,45 L56,45 L56,48 L35,48 Z M35,51 L52,51 L52,54 L35,54 Z M35,62 L73,62 L73,65 L35,65 Z" />
+</vector>

@@ -1,0 +1,291 @@
+package io.github.blackmesacanteen.idcardocr.scanner
+
+import io.github.blackmesacanteen.idcardocr.core.geometry.Quad
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardField
+import io.github.blackmesacanteen.idcardocr.core.idcard.FrameVoter
+import io.github.blackmesacanteen.idcardocr.core.idcard.Gender
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
+import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
+import io.github.blackmesacanteen.idcardocr.core.ocr.TextLine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+/**
+ * Tests the scanner's per-frame logic with fake ports and a fake image type (see [ScanPipeline]
+ * for why it is generic). The fake engine returns hand-written, fictional lines; the ID number
+ * uses the unassigned region code 990101, so it cannot belong to a real person.
+ *
+ * 用假端口和假图像类型测试扫描器的逐帧逻辑（为何泛型化见 [ScanPipeline]）。假引擎返回手写的虚构
+ * 文本行；身份号码使用未分配的地区码 990101，不可能属于真实的人。
+ */
+class ScanPipelineTest {
+    /**
+     * An image that records whether it was released.
+     *
+     * 记录自身是否被释放的图像。
+     */
+    private class FakeImage(val name: String) {
+        var released = 0
+    }
+
+    /**
+     * A closeable that counts its close calls and can fail.
+     *
+     * 统计 close 调用次数且可以失败的 closeable。
+     */
+    private class FakeCloseable(private val failure: Exception? = null) : AutoCloseable {
+        var closed = 0
+
+        override fun close() {
+            closed++
+            failure?.let { throw it }
+        }
+    }
+
+    private val clock = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC)
+
+    /**
+     * One readable frame of a fictional card, in 0.1 mm on an 85.6 × 54 mm card.
+     *
+     * 一张虚构卡片的一帧可读结果，坐标单位为 0.1 mm，卡片尺寸 85.6 × 54 mm。
+     */
+    private val cardLines = listOf(
+        line("姓名张三", 65, 65, 230, 105),
+        line("性别男 民族汉", 65, 140, 430, 170),
+        line("出生1990年1月1日", 65, 210, 365, 240),
+        line("住址北京市东城区某某街道", 65, 280, 500, 310),
+        line("幸福路1号", 165, 325, 330, 355),
+        line("公民身份号码$ID_NUMBER", 65, 460, 770, 490),
+    )
+
+    private val frame = FakeImage("frame")
+    private val rectified = FakeImage("rectified")
+    private var recognizeCalls = 0
+    private var engineLines: () -> List<TextLine> = { cardLines }
+    private var rectifyResult: (FakeImage) -> FakeImage? = { it }
+    private var quality = FrameQuality.ACCEPTED
+
+    private fun pipeline(
+        closeables: List<AutoCloseable> = emptyList(),
+    ) = ScanPipeline<FakeImage>(
+        rectify = { rectifyResult(it) },
+        checkQuality = { quality },
+        recognize = {
+            recognizeCalls++
+            engineLines()
+        },
+        release = { it.released++ },
+        parser = IdCardFrontParser(clock),
+        voter = FrameVoter(),
+        closeables = closeables,
+    )
+
+    @Test
+    fun `three readable frames complete the scan`() {
+        val scanner = pipeline()
+        val first = scanner.process(frame) as ScanProgress.InProgress
+        assertEquals(emptySet<CardField>(), first.stableFields)
+        assertEquals(VoteResult.REQUIRED_FIELDS, first.required)
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+
+        val card = (scanner.process(frame) as ScanProgress.Complete).card
+        assertEquals("张三", card.name)
+        assertEquals(Gender.MALE, card.gender)
+        assertEquals("汉", card.ethnicity)
+        assertEquals(LocalDate.of(1990, 1, 1), card.birthDate)
+        assertEquals("北京市东城区某某街道幸福路1号", card.address)
+        assertEquals(ID_NUMBER, card.idNumber?.value)
+    }
+
+    @Test
+    fun `stable fields are reported while in progress`() {
+        val scanner = pipeline()
+        engineLines = { cardLines.filterNot { it.text.startsWith("住址") || it.text == "幸福路1号" } }
+        repeat(2) { scanner.process(frame) }
+        val progress = scanner.process(frame) as ScanProgress.InProgress
+        assertTrue(CardField.NAME in progress.stableFields)
+        assertTrue(CardField.ID_NUMBER in progress.stableFields)
+        assertFalse(CardField.ADDRESS in progress.stableFields)
+    }
+
+    @Test
+    fun `the vote starts over after a complete result`() {
+        val scanner = pipeline()
+        repeat(2) { scanner.process(frame) }
+        assertTrue(scanner.process(frame) is ScanProgress.Complete)
+        val next = scanner.process(frame) as ScanProgress.InProgress
+        assertEquals(emptySet<CardField>(), next.stableFields)
+    }
+
+    @Test
+    fun `no card is rejected without OCR and without changing the vote`() {
+        val scanner = pipeline()
+        repeat(2) { scanner.process(frame) }
+        rectifyResult = { null }
+        assertEquals(ScanProgress.Rejected(FrameHint.NO_CARD), scanner.process(frame))
+        assertEquals(2, recognizeCalls)
+        rectifyResult = { it }
+        assertTrue(scanner.process(frame) is ScanProgress.Complete)
+    }
+
+    @Test
+    fun `a rejected frame gives the gate's hint and skips OCR`() {
+        val scanner = pipeline()
+        rectifyResult = { rectified }
+        quality = FrameQuality(accepted = false, sharpness = 0.1, hint = FrameHint.HOLD_STILL)
+        assertEquals(ScanProgress.Rejected(FrameHint.HOLD_STILL), scanner.process(frame))
+        assertEquals(0, recognizeCalls)
+        assertEquals(1, rectified.released)
+        assertEquals(0, frame.released)
+    }
+
+    @Test
+    fun `a new rectified image is released and the frame never is`() {
+        val scanner = pipeline()
+        var seenByEngine: FakeImage? = null
+        rectifyResult = { rectified }
+        engineLines = { cardLines }
+        val recordingScanner = ScanPipeline<FakeImage>(
+            rectify = { rectified },
+            checkQuality = { FrameQuality.ACCEPTED },
+            recognize = {
+                seenByEngine = it
+                assertEquals("released before OCR", 0, it.released)
+                cardLines
+            },
+            release = { it.released++ },
+            parser = IdCardFrontParser(clock),
+            voter = FrameVoter(),
+            closeables = emptyList(),
+        )
+        recordingScanner.process(frame)
+        assertSame(rectified, seenByEngine)
+        assertEquals(1, rectified.released)
+        assertEquals(0, frame.released)
+
+        repeat(3) { scanner.process(frame) }
+        assertEquals(4, rectified.released)
+        assertEquals(0, frame.released)
+    }
+
+    @Test
+    fun `a pass-through rectifier releases nothing`() {
+        val scanner = pipeline()
+        repeat(3) { scanner.process(frame) }
+        assertEquals(0, frame.released)
+    }
+
+    @Test
+    fun `an engine failure propagates, releases the image and does not count the frame`() {
+        val scanner = pipeline()
+        rectifyResult = { rectified }
+        scanner.process(frame)
+        engineLines = { throw IllegalStateException("engine failed") }
+        try {
+            scanner.process(frame)
+            fail("expected the engine's exception")
+        } catch (e: IllegalStateException) {
+            assertEquals("engine failed", e.message)
+        }
+        assertEquals(2, rectified.released)
+        engineLines = { cardLines }
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+        assertTrue(scanner.process(frame) is ScanProgress.Complete)
+    }
+
+    @Test
+    fun `sharpness weights the vote`() {
+        val scanner = pipeline()
+        // 0.6 per frame: the three needed votes take five frames.
+        // 每帧 0.6：需要五帧才能凑够三票。
+        quality = FrameQuality(accepted = true, sharpness = 0.6)
+        repeat(4) { assertTrue(scanner.process(frame) is ScanProgress.InProgress) }
+        assertTrue(scanner.process(frame) is ScanProgress.Complete)
+    }
+
+    @Test
+    fun `consistently low sharpness never completes`() {
+        val scanner = pipeline()
+        quality = FrameQuality(accepted = true, sharpness = 0.5)
+        repeat(10) { assertTrue(scanner.process(frame) is ScanProgress.InProgress) }
+    }
+
+    @Test
+    fun `reset forgets the frames`() {
+        val scanner = pipeline()
+        repeat(2) { scanner.process(frame) }
+        scanner.reset()
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+        assertTrue(scanner.process(frame) is ScanProgress.Complete)
+    }
+
+    @Test
+    fun `close closes each port once and is idempotent`() {
+        val engine = FakeCloseable()
+        val shared = FakeCloseable()
+        val scanner = pipeline(listOf(engine, shared, shared))
+        scanner.close()
+        scanner.close()
+        assertEquals(1, engine.closed)
+        assertEquals(1, shared.closed)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `process after close is rejected`() {
+        val scanner = pipeline()
+        scanner.close()
+        scanner.process(frame)
+    }
+
+    @Test
+    fun `close closes the other ports when one fails`() {
+        val first = IllegalStateException("first")
+        val second = IllegalArgumentException("second")
+        val failing = FakeCloseable(first)
+        val alsoFailing = FakeCloseable(second)
+        val fine = FakeCloseable()
+        val scanner = pipeline(listOf(failing, alsoFailing, fine))
+        try {
+            scanner.close()
+            fail("expected the first failure")
+        } catch (e: IllegalStateException) {
+            assertSame(first, e)
+            assertSame(second, e.suppressed.single())
+        }
+        assertEquals(1, fine.closed)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `sharpness above one is rejected`() {
+        FrameQuality(accepted = true, sharpness = 1.5)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `NaN sharpness is rejected`() {
+        FrameQuality(accepted = true, sharpness = Double.NaN)
+    }
+
+    private companion object {
+        /**
+         * Fictional: unassigned region 990101, check digit computed for this test.
+         *
+         * 虚构号码：未分配的地区码 990101，校验位为本测试计算所得。
+         */
+        const val ID_NUMBER = "990101199001011230"
+
+        fun line(text: String, left: Int, top: Int, right: Int, bottom: Int) = TextLine(
+            text,
+            0.95f,
+            Quad.fromRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()),
+        )
+    }
+}
