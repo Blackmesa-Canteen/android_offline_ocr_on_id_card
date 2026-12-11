@@ -3,6 +3,7 @@ package io.github.blackmesacanteen.idcardocr.scanner
 import io.github.blackmesacanteen.idcardocr.core.idcard.BackField
 import io.github.blackmesacanteen.idcardocr.core.idcard.BackFrameVoter
 import io.github.blackmesacanteen.idcardocr.core.idcard.BackVoteResult
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardLayout
 import io.github.blackmesacanteen.idcardocr.core.idcard.CardSide
 import io.github.blackmesacanteen.idcardocr.core.idcard.CardSideDetector
 import io.github.blackmesacanteen.idcardocr.core.idcard.FrameVoter
@@ -35,9 +36,16 @@ import java.util.IdentityHashMap
  * frame showing a side that is already done, or not wanted, is rejected with
  * [FrameHint.TURN_CARD].
  *
+ * When the rectifier found the card ([CardImage.rectified]), lines outside every field area of
+ * that side are dropped before parsing ([CardLayout]); a frame passed on unrectified is parsed
+ * whole, since the areas would not fit it.
+ *
  * 在 [ScanMode.BOTH] 下，每一帧交给它所显示那一面的解析器和投票器（由 [CardSideDetector] 判断；
  * 没有标签的帧计入仍需读取的那一面，正面优先）。显示已完成或不需要那一面的帧以
  * [FrameHint.TURN_CARD] 拒绝。
+ *
+ * 若矫正器找到了卡片（[CardImage.rectified]），该面所有字段区域之外的文本行在解析前被丢弃
+ * （[CardLayout]）；未经矫正直接传下来的帧整体解析，因为这些区域与它对不上。
  *
  * @param timeoutNanos how long one side may take from its first accepted frame; see
  *   [IdCardScanner]. / 每一面从第一帧被接受起可用的时长；见 [IdCardScanner]。
@@ -46,7 +54,7 @@ import java.util.IdentityHashMap
  */
 internal class ScanPipeline<I : Any>(
     private val isSteady: () -> Boolean = { true },
-    private val rectify: (I) -> I?,
+    private val rectify: (I) -> CardImage<I>?,
     private val checkQuality: (I) -> FrameQuality,
     private val recognize: (I) -> List<TextLine>,
     private val release: (I) -> Unit,
@@ -108,14 +116,17 @@ internal class ScanPipeline<I : Any>(
         // 最便宜的检查放在最前：手机移动时拍到的帧是模糊的。
         if (!isSteady()) return rejected(FrameHint.HOLD_STILL)
         val card = rectify(frame) ?: return rejected(FrameHint.NO_CARD)
-        val (weight, lines) = try {
-            val quality = checkQuality(card)
+        val (weight, recognized) = try {
+            val quality = checkQuality(card.image)
             if (!quality.accepted) return rejected(quality.hint)
-            quality.sharpness to recognize(card)
+            quality.sharpness to recognize(card.image)
         } finally {
-            if (card !== frame) release(card)
+            if (card.image !== frame) release(card.image)
         }
-        val side = sideFor(CardSideDetector.detect(lines)) ?: return rejected(FrameHint.TURN_CARD)
+        val side = sideFor(CardSideDetector.detect(recognized)) ?: return rejected(FrameHint.TURN_CARD)
+        // The layout fits only a card the rectifier found; the side detector sees every line.
+        // 版面只适用于矫正器找到的卡片；卡面判断使用所有文本行。
+        val lines = if (card.rectified) CardLayout.filter(recognized, side, card.width, card.height) else recognized
         if (startedAt == null) startedAt = nanoTime()
         when (side) {
             CardSide.FRONT -> {
@@ -239,3 +250,26 @@ internal class ScanPipeline<I : Any>(
         val EMPTY_PARTIAL = PartialResult(IdCardFront(), emptyMap())
     }
 }
+
+/**
+ * The image a [ScanPipeline] reads, as its rectify step returns it.
+ *
+ * [ScanPipeline] 读取的图像，即其矫正步骤的返回值。
+ *
+ * @property image the image to check and recognise; released after the frame if it is not the
+ *   frame itself. / 要检查和识别的图像；若不是帧本身，在该帧处理完后释放。
+ * @property rectified true if the rectifier found the card and [image] is the upright card edge
+ *   to edge, so the [CardLayout] filter applies; false for a frame passed on as it is. / 若矫正器
+ *   找到了卡片且 [image] 恰好是摆正的整张卡片，则为 true，此时使用 [CardLayout] 过滤；原样传下来的
+ *   帧为 false。
+ * @property width width of [image] in pixels; used only when [rectified]. / [image] 的宽度（像素）；
+ *   只在 [rectified] 时使用。
+ * @property height height of [image] in pixels; used only when [rectified]. / [image] 的高度
+ *   （像素）；只在 [rectified] 时使用。
+ */
+internal class CardImage<I : Any>(
+    val image: I,
+    val rectified: Boolean,
+    val width: Int,
+    val height: Int,
+)

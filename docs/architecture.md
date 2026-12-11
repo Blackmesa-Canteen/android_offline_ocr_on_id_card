@@ -84,7 +84,7 @@ without touching the scanner or the parser.
 
 | Module | Kind | Package `io.github.blackmesacanteen.idcardocr.` | Public API (what a consumer uses) |
 | ------ | ---- | ----------------------------------------------- | --------------------------------- |
-| `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`, `InvalidIdNumber`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `PartialResult`, `FieldVote`, `CardField`); back: `IdCardBack` (+ `ValidityPeriod`, `ValidityEnd`, `BackWarning`, `BackField`), `IdCardBackParser`, `BackFrameVoter` (+ `BackVoteResult`, `BackPartialResult`); `CardSide`, `CardSideDetector` |
+| `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `CardLayout`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`, `InvalidIdNumber`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `PartialResult`, `FieldVote`, `CardField`); back: `IdCardBack` (+ `ValidityPeriod`, `ValidityEnd`, `BackWarning`, `BackField`), `IdCardBackParser`, `BackFrameVoter` (+ `BackVoteResult`, `BackPartialResult`); `CardSide`, `CardSideDetector` |
 | `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`, `MotionGate`; defaults `PassThroughRectifier`, `AcceptAllGate`, `AlwaysSteady`; use case `IdCardScanner` with `ScanMode`, `ScanResult`, `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
 | `:idcard-ppocr` | Android library | `ppocr` | `PpOcrEngine` (an `OcrEngine`: PP-OCRv5 on ONNX Runtime, + `OcrStageTimings`), `OpenCvCardRectifier` (a `CardRectifier`) and `OpenCvQualityGate` (a `FrameQualityGate`) |
 | `:app` | Android application | root, `scan`, `ui`, `ocr` | none: the sample app. Compose screens, CameraX binding, crop to the on-screen guide, `ScanViewModel`, the engine factory (`createOcrEngine`), the open-source licences screen |
@@ -211,6 +211,7 @@ sequenceDiagram
     E->>E: det → boxes → sort → crops → rec
     E-->>S: List<TextLine>
     S->>S: recycle the rectified card if it is a new bitmap
+    S->>S: side from the labels; if rectified, drop lines outside the field areas
     S->>PV: parse(lines), add(result, weight = sharpness)
     S-->>C: InProgress(stable, required) or Complete(card)
     C->>C: crop.recycle()
@@ -435,6 +436,32 @@ Findings, and what the code does with them:
   47(4), 2023), who found Otsu binarisation harmful for ID documents captured from video. It is
   not used.
 
+**Layout filter and CLAHE** (a later run of the same tool with the same seed; B differs from the
+table above by up to 5 points, so compare within this table). Exact match per field, % of the 300
+variants, and the mean character error rate over the six fields:
+
+| Front end | Name | Gender | Ethnicity | Birth date | Address | ID number | All six | CER |
+| --------- | ---: | -----: | --------: | ---------: | ------: | --------: | ------: | --: |
+| B rectified | 87.7 | 78.7 | 82.7 | 81.7 | 64.0 | 91.0 | 80.9 | 0.122 |
+| B + layout filter | 87.7 | 78.7 | 82.7 | 81.7 | 64.0 | 91.0 | 80.9 | 0.122 |
+| D = B + CLAHE | 85.7 | 76.7 | 81.0 | 80.7 | 56.7 | 89.7 | 78.4 | 0.135 |
+
+B → D by exposure, exact match over the six fields (ID number): unchanged exposure (n = 259)
+83.0 → 80.0 % (91 → 90 %); dark, level 1 (n = 4) 91.7 → 87.5 % (100 → 100 %), level 2 (n = 7)
+78.6 → 73.8 % (100 → 86 %), level 3 (n = 8) 85.4 → 89.6 % (100 → 100 %); bright, levels 1–3
+(n = 11, 6, 5) 81.8 → 81.8, 27.8 → 36.1, 23.3 → 20.0 %. Applying D only when the image's mean grey
+level is below a threshold (70, 90, 110 or 130; the gate rejects below 50) never beat B on those
+frames' ID number (89 vs 89, 87 vs 93, 83 vs 94, 87 vs 96 %) and raised their error rate at
+every threshold; its only gain was exact match over the six fields below 70 (64.8 vs 61.1 %,
+n = 9).
+
+- **Layout filter**: no change on these variants (no line dropped); see
+  [Card layout](#card-layout) for why it still runs and why after recognition.
+- **CLAHE** does not clearly help dark frames and hurts the others (address 64.0 → 56.7 %), so it
+  is not in the app; the decision rule was to enable it only if it helped dark frames without
+  hurting the rest. The synthetic dark variants are darkened copies of a clean scan; real low-light
+  frames (noise, motion blur) are not covered.
+
 ## ID card parsing
 
 ```mermaid
@@ -489,9 +516,43 @@ wanted is rejected with `FrameHint.TURN_CARD`. In `BOTH` mode, `ScanProgress.Sid
 between the sides, the time-out restarts for the second side, and `Complete` carries a
 `ScanResult` with both. The app scans in `BOTH` mode, front and back in either order.
 
-*(planned)* After rectification the card layout is fixed, so each detected line is assigned to a
-field by its position on the card, and lines outside every field area (background pattern,
-emblem, photo) are dropped before parsing.
+### Card layout
+
+After rectification the card layout is fixed, so `CardLayout` (`:idcard-core`) assigns each line
+to a field area by the centre of its box, in fractions of the card's width and height, and
+`IdCardScanner` drops the lines outside every area of the side the frame counts for (background
+pattern, photo, emblem) before parsing. It does so only when the rectifier found the card
+(`RectifiedCard.corners` set); a crop passed on by the fallback is parsed whole. The side detector
+still sees every line.
+
+| Side | Area (left, top, right, bottom) |
+| ---- | ------------------------------- |
+| Front | name 0.02, 0.05, 0.64, 0.22; sex and ethnicity …, 0.34; birth …, 0.47; address …, 0.77 (all left of the photo); ID number 0.02, 0.77, 0.98, 0.97 |
+| Back | title (中华人民共和国, 居民身份证) 0.28, 0.03, 0.98, 0.45; issuing authority 0.18, 0.62, 0.98, 0.785; validity …, 0.97 |
+
+The areas were measured on the boxes PP-OCRv5 detects on both sides of the demo card at
+856 × 540 (`tools/eval/run.sh layout.py`): box centres of the front's rows at y ≈ 0.16, 0.28,
+0.40, 0.53 and 0.62 (a third address line would be near 0.71), the ID number row at 0.85; labels
+centred at x ≈ 0.13, values at most 0.40, the photo from x ≈ 0.65 (y ≈ 0.13–0.71); the back's
+title at y ≈ 0.13 and 0.33 right of the emblem (x ≈ 0.05–0.22), authority 0.72, validity 0.85.
+Rows are split half-way between their centres, and the outer edges lie at least 0.1 of the width
+and height beyond the outermost centres, more than the rectifier's tolerated corner error (3 % of
+the diagonal). One fictional card only: the layout of real cards is checked by the maintainer.
+
+Effect, in the [evaluation](#evaluation) (front end B_layout; limited evidence: one fictional
+card, synthetic variants): on the 217 of 300 front variants where the rectifier found a card, the
+filter dropped no line, so exact match per field was the same as B's. Recognising only the boxes
+inside an area of either side, which is all a filter before recognition could do (the side is
+known only from the recognised labels), would have skipped no box either (9.5 boxes per variant in
+both), so it would save no recognition time. The filter therefore runs after recognition, which
+needs no change to the `OcrEngine` port. The demo card yields no false detections in its photo or
+pattern; the filter is a guard for cards and lighting that do, covered by unit tests with
+hand-written lines (for example, photo noise that merged into the name and address rows when the
+ID number row was unreadable, so the parser could not locate the photo by itself).
+
+A card rectified upside down has every line outside the areas and yields nothing; without the
+filter such a frame is not readable either (there is no text-line orientation model), so the
+voter simply waits for an upright frame.
 
 ### Frame quality
 
@@ -503,7 +564,7 @@ emblem, photo) are dropped before parsing.
 | Glare | share of pixels with R, G and B all ≥ 250, over the whole card; ask the user to tilt the card | reject above 2 % (≈ 96 × 96 px on 856 × 540) | no published evaluation found; to be tuned on local images |
 | Sharpness | variance of the 3 × 3 Laplacian on the grey card | reject below 25; vote weight = variance / 150, at most 1 | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013; [evaluation](#evaluation) |
 | Resolution | the app requests 1280 × 720 for `ImageAnalysis` (closest lower, then higher, if unavailable) instead of CameraX's 640 × 480 default | card ≈ 650 px wide in portrait | [evaluation](#evaluation): degraded below ≈ 420 px, fine from 600 px |
-| Low-light contrast (CLAHE, gamma) *(planned)* | off by default; A/B test only | — | no study found for deep OCR |
+| Low-light contrast (CLAHE) | not used | — | [evaluation](#evaluation): CLAHE on the L channel (clip 2.0, 8 × 8 tiles) lowered exact match over the six fields from 80.9 % to 78.4 %; on dark frames it helped only the darkest level (n = 8) and hurt the others. Gamma correction was not evaluated |
 | Motion | `MotionGate` port, asked before the rectifier; the app's `MotionMonitor` reads the gyroscope (accelerometer without one) at `SENSOR_DELAY_GAME`, no permission, registered only while the scan screen is started; a frame is skipped with "hold still" if the angular speed exceeded 0.35 rad/s in the last 150 ms | 0.35 rad/s (≈ 20°/s), 150 ms; untuned | [evaluation](#evaluation): motion blur raised the character error rate to 0.36–0.75 at severity 2–3 |
 | Exposure and stabilisation | Camera2 interop on preview and analysis: a fixed 30 fps `CONTROL_AE_TARGET_FPS_RANGE` from the camera's ranges (caps the exposure at about 33 ms; "too dark" suggests the torch), optical stabilisation when the camera lists it. Video stabilisation stays off: it crops and shifts frames, so the analysis frame would no longer match the guide | — | — |
 | Focus and metering | `FocusMeteringAction` (AF + AE, no auto-cancel) on the guide's region in the analysis frame, repeated every 5 s and on a tap | — | — |
@@ -587,7 +648,8 @@ certificate fingerprint, so a debug-signed build cannot be published by mistake.
 
 ## Testing
 
-- **JVM unit tests** cover `:idcard-core` (parsing, ID numbers, weighted voting) and the
+- **JVM unit tests** cover `:idcard-core` (parsing, ID numbers, weighted voting, the layout
+  filter with noise lines in the photo, emblem and pattern) and the
   scanner's per-frame logic in `:idcard-scanner`, with hand-written, clearly fictional text (names
   such as 张三, ID numbers with the unassigned region code 99xxxx and a valid checksum). The
   scanner is tested through fake ports: a fake engine returns hand-written `TextLine`s. Its frame

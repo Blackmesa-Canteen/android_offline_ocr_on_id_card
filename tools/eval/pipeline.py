@@ -1,6 +1,6 @@
-"""Reference PP-OCRv5 pipeline, card rectifier, legacy preprocessing and the three front ends.
+"""Reference PP-OCRv5 pipeline, card rectifier, legacy preprocessing, CLAHE and the front ends.
 
-参考 PP-OCRv5 流水线、卡片矫正、旧版预处理以及三种前端。
+参考 PP-OCRv5 流水线、卡片矫正、旧版预处理、CLAHE 以及各前端。
 
 The OCR part follows PaddleOCR v3.8.0 (tools/infer + ppocr/) call by call; each function names
 its source. Nothing here writes recognised text anywhere.
@@ -391,19 +391,24 @@ class PPOCRv5:
                 rec_res[indices[beg + k]] = res
         return rec_res
 
-    def __call__(self, img):
-        """Returns ([(box, text, score)], {'det_ms', 'rec_ms'}) after drop_score filtering.
+    def __call__(self, img, box_filter=None):
+        """Returns ([(box, text, score)], {'det_ms', 'rec_ms', 'n_rec'}) after drop_score filtering.
 
-        返回经过 drop_score 过滤后的 ([(框, 文本, 分数)], 计时)。
+        With box_filter, only the detected boxes it accepts are recognised; n_rec counts the
+        boxes that went to the recogniser.
+        返回经过 drop_score 过滤后的 ([(框, 文本, 分数)], 计时)。给定 box_filter 时，只识别它接受的
+        检测框；n_rec 为送入识别器的框数。
         """
         t0 = time.perf_counter()
         boxes = sorted_boxes(self.detect(img))
+        if box_filter is not None:
+            boxes = [b for b in boxes if box_filter(b)]
         t1 = time.perf_counter()
         crops = [get_rotate_crop_image(img, b.copy()) for b in boxes]
         res = self.recognize(crops) if crops else []
         t2 = time.perf_counter()
         lines = [(b, t, s) for b, (t, s) in zip(boxes, res) if s >= self.drop_score]
-        return lines, {"det_ms": (t1 - t0) * 1e3, "rec_ms": (t2 - t1) * 1e3}
+        return lines, {"det_ms": (t1 - t0) * 1e3, "rec_ms": (t2 - t1) * 1e3, "n_rec": len(boxes)}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -527,18 +532,52 @@ def legacy_preprocess(bgr):
 
 
 # ---------------------------------------------------------------------------------------------
+# Low-light contrast (front end D) / 低光对比度增强（前端 D）
+# ---------------------------------------------------------------------------------------------
+
+CLAHE_CLIP, CLAHE_TILES = 2.0, 8
+
+
+def clahe(bgr, clip=CLAHE_CLIP, tiles=CLAHE_TILES):
+    """CLAHE (Zuiderveld, Graphics Gems IV, 1994) on the L channel of CIELAB; a and b unchanged.
+
+    在 CIELAB 的 L 通道上做 CLAHE（Zuiderveld，Graphics Gems IV，1994）；a、b 通道不变。
+    """
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    l, a, b = cv2.split(lab)
+    l = cv2.createCLAHE(clipLimit=clip, tileGridSize=(tiles, tiles)).apply(l)
+    return cv2.cvtColor(cv2.merge((l, a, b)), cv2.COLOR_LAB2BGR)
+
+
+def mean_luminance(img):
+    """Mean grey level, as OpenCvQualityGate measures it. / 平均灰度，与 OpenCvQualityGate 的测量一致。"""
+    return float(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).mean())
+
+
+# ---------------------------------------------------------------------------------------------
 # Front ends / 前端
 # ---------------------------------------------------------------------------------------------
 
-FRONT_ENDS = ("A_raw", "B_rectified", "C_rectified_legacy")
+FRONT_ENDS = ("A_raw", "B_rectified", "C_rectified_legacy", "B_layout", "D_clahe")
 
 
 def run_front_ends(frame, ocr, rect_params=None):
-    """Run A, B and C on one frame. Rectification is shared by B and C.
+    """Run A, B, C, B_layout and D on one frame. Rectification is shared by B, C, B_layout and D.
 
-    Returns {front_end: {'lines': [text], 'timings': {...}}} and rectifier info.
-    对一帧运行 A、B、C；B 与 C 共用矫正结果。
+    B_layout: B's lines whose centre lies outside every field area of the front are dropped
+    (layout.py, the app's filter after recognition). Its timings come from a second run that
+    recognises only the boxes inside a field area of either side, i.e. what filtering before
+    recognition would cost. Without a card it equals B (the app filters rectified cards only).
+    D: CLAHE on whatever B reads (the card, or the raw frame without a card).
+    Returns {front_end: {'lines': [text], 'timings': {...}}}, the quad, the sharpness and the
+    mean grey level of the image B reads.
+    对一帧运行 A、B、C、B_layout、D；B、C、B_layout、D 共用矫正结果。
+    B_layout：丢弃 B 中中心落在正面所有字段区域之外的行（layout.py，即应用在识别后的过滤）。其耗时
+    来自第二次运行，只识别中心落在任一面字段区域内的框，即在识别前过滤的成本。没有找到卡片时与 B
+    相同（应用只过滤矫正后的卡片）。D：对 B 读取的图像（卡片，或找不到卡片时的原始画面）做 CLAHE。
     """
+    import layout
+
     out = {}
     lines, t = ocr(frame)
     out["A_raw"] = {"lines": [x[1] for x in lines], "timings": {**t, "rect_ms": 0.0, "legacy_ms": 0.0}}
@@ -548,23 +587,34 @@ def run_front_ends(frame, ocr, rect_params=None):
     card = warp_card(frame, quad) if quad is not None else None
     rect_ms = (time.perf_counter() - t0) * 1e3
     sharp = laplacian_var(card) if card is not None else float("nan")
+    read = card if card is not None else frame
 
     if card is None:
         # Fall back to the raw frame / 回退到原始画面
+        b_lines = lines
         out["B_rectified"] = {"lines": out["A_raw"]["lines"],
                               "timings": {**t, "rect_ms": rect_ms, "legacy_ms": 0.0}}
-        t0 = time.perf_counter()
-        leg = legacy_preprocess(frame)
-        leg_ms = (time.perf_counter() - t0) * 1e3
-        lines, t = ocr(leg)
+        out["B_layout"] = out["B_rectified"]
     else:
-        lines, t = ocr(card)
-        out["B_rectified"] = {"lines": [x[1] for x in lines],
+        b_lines, t = ocr(card)
+        out["B_rectified"] = {"lines": [x[1] for x in b_lines],
                               "timings": {**t, "rect_ms": rect_ms, "legacy_ms": 0.0}}
-        t0 = time.perf_counter()
-        leg = legacy_preprocess(card)
-        leg_ms = (time.perf_counter() - t0) * 1e3
-        lines, t = ocr(leg)
+        _, t_pre = ocr(card, box_filter=lambda b: layout.in_any_area(b, CARD_W, CARD_H))
+        kept = layout.filter_lines(b_lines, "front", CARD_W, CARD_H)
+        out["B_layout"] = {"lines": [x[1] for x in kept],
+                           "timings": {**t_pre, "rect_ms": rect_ms, "legacy_ms": 0.0}}
+    t0 = time.perf_counter()
+    leg = legacy_preprocess(read)
+    leg_ms = (time.perf_counter() - t0) * 1e3
+    lines, t = ocr(leg)
     out["C_rectified_legacy"] = {"lines": [x[1] for x in lines],
                                  "timings": {**t, "rect_ms": rect_ms, "legacy_ms": leg_ms}}
-    return out, quad, sharp
+    t0 = time.perf_counter()
+    enhanced = clahe(read)
+    clahe_ms = (time.perf_counter() - t0) * 1e3
+    lines, t = ocr(enhanced)
+    # The CLAHE time is reported in the legacy_ms column (preprocessing).
+    # CLAHE 耗时记在 legacy_ms 列（预处理）中。
+    out["D_clahe"] = {"lines": [x[1] for x in lines],
+                      "timings": {**t, "rect_ms": rect_ms, "legacy_ms": clahe_ms}}
+    return out, quad, sharp, mean_luminance(read)

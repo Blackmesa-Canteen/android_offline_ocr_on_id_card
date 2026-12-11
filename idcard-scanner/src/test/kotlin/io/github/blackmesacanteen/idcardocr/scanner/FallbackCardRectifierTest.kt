@@ -92,7 +92,7 @@ class FallbackCardRectifierTest {
     fun `the scanner closes the rectifiers through the decorator`() {
         val primary = FakeRectifier(null)
         val pipeline = ScanPipeline<Any>(
-            rectify = { it },
+            rectify = { CardImage(it, false, 1, 1) },
             checkQuality = { FrameQuality.ACCEPTED },
             recognize = { emptyList() },
             release = {},

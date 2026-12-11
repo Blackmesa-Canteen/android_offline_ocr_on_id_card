@@ -83,7 +83,7 @@ flowchart BT
 
 | 模块 | 类型 | 包 `io.github.blackmesacanteen.idcardocr.` | 公开 API（使用方用到的） |
 | ---- | ---- | ------------------------------------------ | ------------------------ |
-| `:idcard-core` | Kotlin/JVM 库 | `core.geometry`、`core.ocr`、`core.idcard` | `Point`、`Quad`、`TextLine`；`IdNumber`（+ `IdNumberResult`、`IdNumberError`、`InvalidIdNumber`）、`Gender`、`IdCardFront`（+ `ParseWarning`）、`IdCardFrontParser`、`FrameVoter`（+ `VoteResult`、`PartialResult`、`FieldVote`、`CardField`）；国徽面：`IdCardBack`（+ `ValidityPeriod`、`ValidityEnd`、`BackWarning`、`BackField`）、`IdCardBackParser`、`BackFrameVoter`（+ `BackVoteResult`、`BackPartialResult`）；`CardSide`、`CardSideDetector` |
+| `:idcard-core` | Kotlin/JVM 库 | `core.geometry`、`core.ocr`、`core.idcard` | `Point`、`Quad`、`TextLine`；`CardLayout`；`IdNumber`（+ `IdNumberResult`、`IdNumberError`、`InvalidIdNumber`）、`Gender`、`IdCardFront`（+ `ParseWarning`）、`IdCardFrontParser`、`FrameVoter`（+ `VoteResult`、`PartialResult`、`FieldVote`、`CardField`）；国徽面：`IdCardBack`（+ `ValidityPeriod`、`ValidityEnd`、`BackWarning`、`BackField`）、`IdCardBackParser`、`BackFrameVoter`（+ `BackVoteResult`、`BackPartialResult`）；`CardSide`、`CardSideDetector` |
 | `:idcard-scanner` | Android 库 | `scanner` | 端口 `OcrEngine`、`CardRectifier`、`FrameQualityGate`、`MotionGate`；默认实现 `PassThroughRectifier`、`AcceptAllGate`、`AlwaysSteady`；用例 `IdCardScanner`，以及 `ScanMode`、`ScanResult`、`ScanProgress`、`FrameQuality`、`FrameHint`、`RectifiedCard` |
 | `:idcard-ppocr` | Android 库 | `ppocr` | `PpOcrEngine`（一个 `OcrEngine`：基于 ONNX Runtime 的 PP-OCRv5，另有 `OcrStageTimings`）、`OpenCvCardRectifier`（一个 `CardRectifier`）和 `OpenCvQualityGate`（一个 `FrameQualityGate`） |
 | `:app` | Android 应用 | 根包、`scan`、`ui`、`ocr` | 无：这是示例 app。Compose 界面、CameraX 绑定、裁剪到屏幕上的取景框、`ScanViewModel`、引擎工厂（`createOcrEngine`）、开源许可界面 |
@@ -204,6 +204,7 @@ sequenceDiagram
     E->>E: det → 框 → 排序 → 裁剪 → rec
     E-->>S: List<TextLine>
     S->>S: 矫正后的证件若是新 bitmap 则回收
+    S->>S: 由标签判断卡面；若已矫正，丢弃字段区域之外的行
     S->>PV: parse(lines), add(result, weight = sharpness)
     S-->>C: InProgress(stable, required) 或 Complete(card)
     C->>C: crop.recycle()
@@ -390,6 +391,28 @@ PP-OCRv6 small 是可直接替换进同一流水线的候选。切换之前会�
   的固定阈值 100 会抹掉绿色通道值约 85–125 的字段文字。这与 Sánchez-Rivero et al.（Computer Optics
   47(4), 2023）的结论一致：他们发现 Otsu 二值化对视频采集的证件有害。不使用。
 
+**版面过滤和 CLAHE**（同一工具、同一随机种子的后一次运行；B 与上表最多相差 5 个百分点，请在本表内
+比较）。逐字段完全匹配，占 300 个变体的百分比，以及六个字段的平均字符错误率：
+
+| 前端 | 姓名 | 性别 | 民族 | 出生日期 | 住址 | 身份证号 | 六项 | CER |
+| ---- | ---: | ---: | ---: | -------: | ---: | -------: | ---: | --: |
+| B 矫正 | 87.7 | 78.7 | 82.7 | 81.7 | 64.0 | 91.0 | 80.9 | 0.122 |
+| B + 版面过滤 | 87.7 | 78.7 | 82.7 | 81.7 | 64.0 | 91.0 | 80.9 | 0.122 |
+| D = B + CLAHE | 85.7 | 76.7 | 81.0 | 80.7 | 56.7 | 89.7 | 78.4 | 0.135 |
+
+按曝光分组，B → D，六个字段的完全匹配率（身份证号）：曝光不变（n = 259）83.0 → 80.0 %
+（91 → 90 %）；偏暗 1 级（n = 4）91.7 → 87.5 %（100 → 100 %），2 级（n = 7）78.6 → 73.8 %
+（100 → 86 %），3 级（n = 8）85.4 → 89.6 %（100 → 100 %）；偏亮 1–3 级（n = 11、6、5）
+81.8 → 81.8、27.8 → 36.1、23.3 → 20.0 %。只在图像平均灰度低于阈值（70、90、110 或 130；质量门在
+50 以下拒绝）时使用 D，这些帧的身份证号从未好于 B（89 对 89、87 对 93、83 对 94、87 对 96 %），
+且每个阈值下错误率都升高；唯一的提升是阈值 70 以下六个字段的完全匹配率（64.8 对 61.1 %，n = 9）。
+
+- **版面过滤**：在这些变体上没有变化（没有丢弃任何行）；为何仍然使用、为何放在识别之后，见
+  [证件版式](#card-layout)。
+- **CLAHE** 对偏暗的帧没有明显帮助，对其他帧有害（住址 64.0 → 56.7 %），因此不放进 app；决策规则是
+  只有在它帮助偏暗的帧且不损害其他帧时才启用。合成的偏暗变体是干净扫描图的调暗副本，未覆盖真实低光
+  帧（噪声、运动模糊）。
+
 <a id="id-card-parsing"></a>
 ## 身份证解析
 
@@ -438,8 +461,36 @@ arXiv 1911.12028）。清晰度由 OpenCV 质量门提供。
 下，两面之间会返回 `ScanProgress.SideComplete`，超时对第二面重新计时，`Complete` 携带包含两面的
 `ScanResult`。app 以 `BOTH` 模式扫描，人像面和国徽面顺序不限。
 
-*（计划中）* 矫正后证件版式固定，因此每个检测到的行按其在证件上的位置分配给字段，所有字段区域之外
-的行（底纹、国徽、照片）在解析前丢弃。
+<a id="card-layout"></a>
+### 证件版式
+
+矫正后证件版式固定，因此 `CardLayout`（`:idcard-core`）按文本框中心（以证件宽高的比例表示）把每一行
+分配到字段区域，`IdCardScanner` 在解析前丢弃该帧所计入那一面所有区域之外的行（底纹、照片、国徽）。
+只有矫正器找到了证件（`RectifiedCard.corners` 不为空）时才这样做；回退传下来的裁剪图整体解析。
+卡面判断仍使用所有行。
+
+| 面 | 区域（左、上、右、下） |
+| -- | ---------------------- |
+| 人像面 | 姓名 0.02、0.05、0.64、0.22；性别和民族 …、0.34；出生 …、0.47；住址 …、0.77（均在照片左侧）；身份号码 0.02、0.77、0.98、0.97 |
+| 国徽面 | 标题（中华人民共和国、居民身份证）0.28、0.03、0.98、0.45；签发机关 0.18、0.62、0.98、0.785；有效期限 …、0.97 |
+
+这些区域是在 856 × 540 的演示证件两面上，根据 PP-OCRv5 检测到的框测得的
+（`tools/eval/run.sh layout.py`）：人像面各行框中心的 y ≈ 0.16、0.28、0.40、0.53 和 0.62（第三行
+住址约在 0.71），身份号码行 0.85；标签中心 x ≈ 0.13，值的中心最远到 0.40，照片从 x ≈ 0.65 起
+（y ≈ 0.13–0.71）；国徽面标题位于 y ≈ 0.13 和 0.33，在国徽（x ≈ 0.05–0.22）右侧，签发机关 0.72，
+有效期限 0.85。相邻行在两行中心的中点处分界；外边缘距最外侧的中心至少为宽度和高度的 0.1，大于
+矫正器允许的角点误差（对角线的 3 %）。只有一张虚构证件：真实证件的版式由维护者检查。
+
+效果见[评估](#evaluation)（前端 B_layout；证据有限：一张虚构证件、合成变体）：在 300 个人像面
+变体中矫正器找到证件的 217 个上，过滤没有丢弃任何行，因此逐字段完全匹配率与 B 相同。只识别中心落在
+任一面某个区域内的框——这是识别前过滤所能做的全部（卡面要从识别出的标签才能得知）——也不会跳过
+任何框（两者每个变体都是 9.5 个框），所以不会节省识别时间。因此过滤放在识别之后，无需改动
+`OcrEngine` 端口。演示证件的照片和底纹上没有误检；过滤是为会产生误检的证件和光照准备的防护，由使用
+手写文本行的单元测试覆盖（例如身份号码行无法读取、解析器无法自行定位照片时，照片中的噪声并入姓名行和
+住址行）。
+
+被矫正成上下颠倒的证件，所有行都落在区域之外，因此读不出任何内容；不加过滤时这样的帧同样无法读取
+（没有文本行方向模型），所以投票器只会等待正立的帧。
 
 <a id="frame-quality"></a>
 ### 帧质量
@@ -452,7 +503,7 @@ arXiv 1911.12028）。清晰度由 OpenCV 质量门提供。
 | 反光 | 整张证件上 R、G、B 都 ≥ 250 的像素占比；提示用户倾斜证件 | 超过 2 % 时拒绝（在 856 × 540 上约 96 × 96 px） | 未找到已发表的评估；待在本地图像上调整 |
 | 清晰度 | 灰度证件上 3 × 3 Laplacian 的方差 | 低于 25 时拒绝；投票权重 = 方差 / 150，最大 1 | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013；[评估](#evaluation) |
 | 分辨率 | app 为 `ImageAnalysis` 请求 1280 × 720（不可用时取最接近的较低分辨率，再取较高分辨率），而不是 CameraX 默认的 640 × 480 | 竖屏时证件约 650 px 宽 | [评估](#evaluation)：低于约 420 px 时变差，从 600 px 起正常 |
-| 低光对比度（CLAHE、gamma）*（计划中）* | 默认关闭；仅做 A/B 测试 | — | 未找到针对深度 OCR 的研究 |
+| 低光对比度（CLAHE） | 不使用 | — | [评估](#evaluation)：对 L 通道做 CLAHE（clip 2.0，8 × 8 分块）使六个字段的完全匹配率从 80.9 % 降到 78.4 %；在偏暗的帧上只对最暗一级（n = 8）有帮助，对其余各级有害。未评估 gamma 校正 |
 | 运动 | `MotionGate` 端口，在矫正器之前询问；app 的 `MotionMonitor` 以 `SENSOR_DELAY_GAME` 读取陀螺仪（没有陀螺仪时用加速度计），无需权限，只在扫描界面启动期间注册；若最近 150 ms 内角速度超过 0.35 rad/s，就跳过该帧并提示"保持稳定" | 0.35 rad/s（约 20°/s），150 ms；未调整 | [评估](#evaluation)：运动模糊在严重度 2–3 时使字符错误率升到 0.36–0.75 |
 | 曝光和防抖 | 在预览和分析上用 Camera2 互操作：从相机支持的范围中选固定 30 fps 的 `CONTROL_AE_TARGET_FPS_RANGE`（曝光上限约 33 ms；"太暗"时建议打开手电筒），相机列出光学防抖时启用。视频防抖保持关闭：它会裁剪和平移帧，分析帧就不再与取景框对应 | — | — |
 | 对焦和测光 | 对分析帧中的取景框区域执行 `FocusMeteringAction`（AF + AE，不自动取消），每 5 s 及点按时重复 | — | — |
@@ -531,7 +582,7 @@ ONNX Runtime、OpenCV 和 PaddleOCR 模型的许可证文本是 `:idcard-ppocr` 
 <a id="testing"></a>
 ## 测试
 
-- **JVM 单元测试**覆盖 `:idcard-core`（解析、身份证号、加权投票）和 `:idcard-scanner` 中扫描器的
+- **JVM 单元测试**覆盖 `:idcard-core`（解析、身份证号、加权投票、带照片/国徽/底纹噪声行的版面过滤）和 `:idcard-scanner` 中扫描器的
   逐帧逻辑，使用手写的、明显虚构的文字（张三这样的名字，身份证号用未分配的地区码 99xxxx 并带正确的
   校验位）。扫描器通过假端口测试：假引擎返回手写的 `TextLine`。其帧逻辑在内部对图像类型泛型化
   （`ScanPipeline<I>`），因为纯 JVM 测试中无法创建 `Bitmap`；`IdCardScanner` 用 `Bitmap` 实例化它，

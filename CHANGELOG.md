@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `idcard-core`, `idcard-scanner` and `idcard-ppocr` are published on JitPack as
   `com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:<module>:<tag>`, with sources;
   `idcard-ppocr` ships the models, R8 rules and the removal of ONNX Runtime's telemetry.
+- Layout filter: when the rectifier found the card (`RectifiedCard.corners` set), `IdCardScanner`
+  drops OCR lines whose box centre lies outside the field areas of the side shown (photo, emblem,
+  background pattern) before parsing; `CardLayout` in `idcard-core`. A frame passed on unrectified
+  is parsed whole. No change on the evaluation's synthetic variants of the demo card
+  ([docs/architecture.md](docs/architecture.md#card-layout)).
+- `tools/eval`: front ends B_layout (the layout filter) and D (CLAHE), and `layout.py`, which
+  measures the field areas on the demo card. CLAHE did not clearly help dark frames and hurt the
+  others, so the app does not use it.
 
 ### Security
 

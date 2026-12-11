@@ -87,6 +87,11 @@ public final class io/github/blackmesacanteen/idcardocr/core/idcard/CardField : 
 	public static fun values ()[Lio/github/blackmesacanteen/idcardocr/core/idcard/CardField;
 }
 
+public final class io/github/blackmesacanteen/idcardocr/core/idcard/CardLayout {
+	public static final field INSTANCE Lio/github/blackmesacanteen/idcardocr/core/idcard/CardLayout;
+	public final fun filter (Ljava/util/List;Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;II)Ljava/util/List;
+}
+
 public final class io/github/blackmesacanteen/idcardocr/core/idcard/CardSide : java/lang/Enum {
 	public static final field BACK Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;
 	public static final field FRONT Lio/github/blackmesacanteen/idcardocr/core/idcard/CardSide;

@@ -89,6 +89,13 @@ class ScanPipelineTest {
     private var rectifyCalls = 0
 
     /**
+     * Whether the fake rectifier reports that it found the card (enables the layout filter).
+     *
+     * 假矫正器是否报告找到了卡片（启用版面过滤）。
+     */
+    private var cardFound = false
+
+    /**
      * Fake monotonic clock in nanoseconds; tests advance it by hand.
      *
      * 以纳秒为单位的假单调时钟；测试中手动推进。
@@ -103,7 +110,7 @@ class ScanPipelineTest {
         isSteady = { steady },
         rectify = {
             rectifyCalls++
-            rectifyResult(it)
+            rectifyResult(it)?.let { image -> CardImage(image, cardFound, CARD_WIDTH, CARD_HEIGHT) }
         },
         checkQuality = { quality },
         recognize = {
@@ -295,7 +302,7 @@ class ScanPipelineTest {
         rectifyResult = { rectified }
         engineLines = { cardLines }
         val recordingScanner = ScanPipeline<FakeImage>(
-            rectify = { rectified },
+            rectify = { CardImage(rectified, false, CARD_WIDTH, CARD_HEIGHT) },
             checkQuality = { FrameQuality.ACCEPTED },
             recognize = {
                 seenByEngine = it
@@ -472,6 +479,48 @@ class ScanPipelineTest {
         assertEquals(LocalDate.of(2016, 5, 28), done.back?.validity?.start)
     }
 
+    // Spurious detections in the photo (x from 56 mm) on the name and address rows, with the ID
+    // number row unreadable (for example under glare), so the parser cannot locate the photo.
+    // 照片区域（x 从 56 mm 起）中、位于姓名行和地址行上的误检；身份号码行无法读取（例如被反光
+    // 遮住），因此解析器无法自行定位照片。
+    private val linesWithPhotoNoise = cardLines.dropLast(1) + listOf(
+        line("口", 600, 70, 640, 100),
+        line("川", 620, 330, 660, 350),
+    )
+
+    @Test
+    fun `a rectified card drops lines outside the field areas before parsing`() {
+        cardFound = true
+        rectifyResult = { rectified }
+        engineLines = { linesWithPhotoNoise }
+        val partial = (pipeline().process(frame) as ScanProgress.InProgress).partial.card
+        assertEquals("张三", partial.name)
+        assertEquals("北京市东城区某某街道幸福路1号", partial.address)
+        assertEquals(1, rectified.released)
+    }
+
+    @Test
+    fun `a frame passed on unrectified is parsed whole`() {
+        engineLines = { linesWithPhotoNoise }
+        val partial = (pipeline().process(frame) as ScanProgress.InProgress).partial.card
+        assertEquals("张三口", partial.name)
+        assertEquals("北京市东城区某某街道幸福路1号川", partial.address)
+    }
+
+    @Test
+    fun `the back of a rectified card is filtered with the back's areas`() {
+        cardFound = true
+        rectifyResult = { rectified }
+        // The emblem left of the title and the pattern between title and fields.
+        // 标题左侧的国徽，以及标题与字段之间的底纹。
+        engineLines = { backLines + line("圆", 60, 100, 180, 200) + line("山", 400, 280, 470, 310) }
+        val scanner = pipeline(mode = ScanMode.BOTH)
+        repeat(2) { scanner.process(frame) }
+        val sideDone = scanner.process(frame) as ScanProgress.SideComplete
+        assertEquals(CardSide.BACK, sideDone.side)
+        assertEquals("示例市公安局", sideDone.completed.back?.issuingAuthority)
+    }
+
     @Test
     fun `the time-out restarts for the second side and keeps the first`() {
         val scanner = pipeline(mode = ScanMode.BOTH)
@@ -493,6 +542,14 @@ class ScanPipelineTest {
          * 虚构号码：未分配的地区码 990101，校验位为本测试计算所得。
          */
         const val ID_NUMBER = "990101199001011230"
+
+        /**
+         * The rectified card size of the fakes: 10 px per mm, so the lines' 0.1 mm are pixels.
+         *
+         * 假对象中矫正卡片的尺寸：每毫米 10 像素，因此文本行的 0.1 mm 即为像素。
+         */
+        const val CARD_WIDTH = 856
+        const val CARD_HEIGHT = 540
 
         /**
          * [ID_NUMBER] with the check digit 1 instead of 0, so it fails the checksum.
