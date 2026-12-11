@@ -18,7 +18,8 @@ updates:
     cooldown:
       default-days: 7 # let a release age before proposing it; security updates are not delayed
     commit-message:
-      prefix: deps
+      prefix: build
+      include: scope
     # Versions that cannot work here: a PR for them would only fail CI. Give every entry its
     # reason, and list it in AGENTS.md section 5.
     ignore:
@@ -59,7 +60,8 @@ updates:
     cooldown:
       default-days: 7 # let a release age before proposing it; security updates are not delayed
     commit-message:
-      prefix: deps
+      prefix: build
+      include: scope
     groups:
       # Patch and minor bumps in one PR (auto-merged); each major update gets its own PR.
       github-actions:
