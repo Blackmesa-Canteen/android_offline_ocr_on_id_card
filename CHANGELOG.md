@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-11
+
+### Fixed
+
+- The release workflow's SBOM step failed dependency verification because `opencv-4.14.0.pom`
+  was not pinned, so v1.1.0 has no GitHub release (its JitPack libraries are fine). CI now builds
+  the SBOM on every pull request.
+
 ## [1.1.0] - 2026-12-11
 
 ### Changed (breaking for library users)
@@ -111,7 +119,8 @@ Withdrawn on 2026-12-11. This Paddle-Lite demo wrote every processed camera fram
 it, uninstall it and delete `DCIM/result.jpg`. A sample ID card image was also removed from the
 git history. Details: [SECURITY.md](SECURITY.md#legacy-versions-0x).
 
-[Unreleased]: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/compare/v0.2.0-alpha...v1.0.0
 [0.2.0-alpha]: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/releases/tag/v0.2.0-alpha

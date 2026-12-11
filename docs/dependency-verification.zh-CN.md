@@ -12,7 +12,7 @@ Gradle 按 `gradle/verification-metadata.xml` 中的 SHA-256 值校验处理证�
 | ---- | ---- | ---- | ---------- |
 | `com.microsoft.onnxruntime:onnxruntime-android` | 1.32.0 | app（运行 OCR 模型） | `.aar`、`.pom` |
 | `com.microsoft.onnxruntime:onnxruntime` | 1.32.0 | JVM 单元测试 | `.jar`、`.pom` |
-| `org.opencv:opencv` | 4.14.0 | app（图像处理） | `.aar`、`.module` |
+| `org.opencv:opencv` | 4.14.0 | app（图像处理） | `.aar`、`.module`、`.pom` |
 | `org.bytedeco:opencv` | 4.14.0-1.5.14 | JVM 单元测试 | `.jar`、`-linux-x86_64.jar`、`.pom` |
 | `org.bytedeco:openblas` | 0.3.34-1.5.14 | JVM 单元测试 | `.jar`、`-linux-x86_64.jar`、`.pom` |
 | `org.bytedeco:javacpp` | 1.5.14 | JVM 单元测试 | `.jar`、`.pom` |
@@ -57,7 +57,8 @@ Gradle 按 `gradle/verification-metadata.xml` 中的 SHA-256 值校验处理证�
 
    ```sh
    GRADLE_USER_HOME="$(mktemp -d)" ./gradlew --write-verification-metadata sha256 \
-     help check assembleDebug assembleRelease
+     help check assembleDebug assembleRelease \
+     cyclonedxBom --init-script .github/gradle/cyclonedx-init.gradle
    ```
 
    diff 应只涉及所更新库的组件；否则要查明原因。
@@ -81,6 +82,9 @@ Gradle 按 `gradle/verification-metadata.xml` 中的 SHA-256 值校验处理证�
 ## 最近一次检查（2026-12-11）
 
 - 用 `help check assembleDebug assembleRelease` 生成，只添加了上表的 7 个组件。
+- SBOM 任务（CycloneDX，`release.yml` 使用，现在 `ci.yml` 也使用）还会读取 `opencv-4.14.0.pom`；
+  最初漏掉了它，导致 v1.1.0 的发布流程失败。已于 2026-12-11 补上，与 Central 的 `.sha256` 及直接
+  下载的文件一致。
 - 每个锁定的文件都与从 Maven Central 直接下载的文件一致。OpenCV 的 `.aar` 和 `.module` 与
   Central 的 `.sha256` 和 `.sha1` 一致；所有 ONNX Runtime 和 `org.bytedeco` 文件与 Central 的
   `.sha1` 一致（未发布 `.sha256`）。
