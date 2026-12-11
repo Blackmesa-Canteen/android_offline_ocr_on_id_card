@@ -15,13 +15,14 @@ public final class io/github/blackmesacanteen/idcardocr/ppocr/OcrStageTimings {
 
 public final class io/github/blackmesacanteen/idcardocr/ppocr/OpenCvCardRectifier : io/github/blackmesacanteen/idcardocr/scanner/CardRectifier {
 	public static final field Companion Lio/github/blackmesacanteen/idcardocr/ppocr/OpenCvCardRectifier$Companion;
-	public static final field DEFAULT_ASPECT_TOLERANCE D
+	public static final field DEFAULT_MAX_ASPECT D
 	public static final field DEFAULT_MIN_AREA_FRACTION D
+	public static final field DEFAULT_MIN_ASPECT D
 	public static final field DEFAULT_OUTPUT_HEIGHT I
 	public static final field DEFAULT_OUTPUT_WIDTH I
 	public fun <init> ()V
-	public fun <init> (IIDD)V
-	public synthetic fun <init> (IIDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IIDDD)V
+	public synthetic fun <init> (IIDDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun rectify (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/RectifiedCard;
 }
 

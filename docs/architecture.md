@@ -289,7 +289,8 @@ Checks:
   templates and from 0.084 to 0.286 on good video frames, and the authors advise against Otsu for
   ID documents captured from video (Sánchez-Rivero et al., Computer Optics 47(4), 2023,
   DOI 10.18287/2412-6179-CO-1207, tables 1 and 4). The study tested PP-OCRv2, not v5, so the old
-  preprocessing is run once as a control in the maintainer's local evaluation and then dropped.
+  preprocessing was run as a control in the local [evaluation](#evaluation) (front end C): it
+  made PP-OCRv5 far worse, so it stays dropped.
   The goal it served, ignoring the background pattern, is met instead by rectifying the card and
   keeping only boxes inside known field areas.
 - **Speed and accuracy** (not done): per-frame time for each stage and recognition accuracy on a
@@ -299,13 +300,21 @@ Checks:
 
 `OpenCvCardRectifier` finds the card inside the guide crop with the usual document-scanner
 pipeline (for example Rosebrock, PyImageSearch, 2014): grey scale → 5 × 5 Gaussian blur → Canny
-(50, 150; Canny, IEEE TPAMI 1986) → 3 × 3 dilation → `findContours` (Suzuki and Abe, 1985) →
-`approxPolyDP` (Douglas–Peucker, ε = 2 % of the perimeter) → the largest convex quadrilateral that
-covers at least 30 % of the crop and whose mean width / mean height is within 20 % of ID-1
-(85.6 : 54) → corners ordered (smallest x + y is top-left, as in PaddleOCR's
-`order_points_clockwise`) → `warpPerspective` (bicubic) to 856 × 540. Edges are searched on a copy
-at most 640 px wide. It returns null, and the scanner shows "no card", when there is no such
-quadrilateral.
+(50, 150; Canny, IEEE TPAMI 1986) → one 3 × 3 dilation → outer contours (`findContours`, Suzuki
+and Abe, 1985) → their convex hulls, the 5 largest first → `approxPolyDP` on the hull
+(Douglas–Peucker, ε = 2 % of the perimeter) → the first convex quadrilateral that covers at least
+5 % of the crop and whose long side / short side is within 1.25–2.0 (ID-1 is 85.6 : 54 ≈ 1.59) →
+corners ordered by angle around their centre, long side as the width → `warpPerspective`
+(bicubic) to 856 × 540. Edges are searched on a copy whose longer side is at most 960 px. These
+parameters come from the [evaluation](#evaluation) (limited evidence).
+
+Ranking by hull area matters on light backgrounds: the outline of a light card on a light table is
+broken, so its own contour area is tiny while its hull is the card. Even so, the card is found on
+far fewer light backgrounds than dark ones. The app therefore wraps the rectifier in
+`FallbackCardRectifier` (`:idcard-scanner`): when no card outline is found, the guide crop itself
+is read (`PassThroughRectifier`), which reads about as well as the rectified card except when
+the card is rotated in the plane. A rectifier used without the fallback still makes the scanner
+report "no card".
 
 856 × 540 is 10 px per millimetre of the card: the smallest print gets roughly 25–30 px, close to
 the recogniser's 48 px input height, and the detector input stays at 864 × 544.
@@ -314,12 +323,54 @@ The four edges of the card must be visible inside the image the rectifier gets. 
 the card exactly to the on-screen guide puts its edges on the guide's border, so `ScanViewModel`
 crops the guide region grown by 8 % of its width and height on every side
 (`CardGuide.CROP_MARGIN`, clamped to the camera frame). The card then covers about 74 % of the
-crop, well above the rectifier's 30 % minimum. The thresholds are not tuned yet; an evaluation
-run on real frames will tune them.
+crop.
 
 If the engine cannot be created (models or native libraries fail to load), `ScanViewModel`
 remembers the failure instead of retrying on every frame and shows "The OCR models could not be
 loaded" with a "Try again" button.
+
+### Evaluation
+
+A local evaluation (`tools/eval`, see [tools/eval/README.md](../tools/eval/README.md)) ran the
+same pipeline in Python on 300 capture-condition variants (placement, scale, tilt, rotation,
+background, blur, noise, exposure, colour temperature, glare, JPEG) of **one** fictional demo
+card. The card's text was never edited. This is limited evidence: one source image, synthetic
+augmentation, no real phone. Front ends: **A** the raw frame, **B** the rectified card (856 × 540),
+**C** B plus the 0.x app's binarisation.
+
+Exact match per field, % of variants:
+
+| Front end | Name | Gender | Ethnicity | Birth date | Address | ID number |
+| --------- | ---: | -----: | --------: | ---------: | ------: | --------: |
+| A raw frame | 86 | 73 | 79 | 82 | 52 | 90 |
+| B rectified | 87 | 79 | 81 | 84 | 59 | 91 |
+| C rectified + legacy binarisation | 1 | 1 | 0 | 0 | 0 | 59 |
+
+Findings, and what the code does with them:
+
+- **Rectification** is about as good as the raw frame overall, and much better under in-plane
+  rotation: at 12–35° the raw frame's character error rate was 0.34–0.42, the rectified card's 0.
+  Hence rectify when possible.
+- **Finding the card** works on 83–91 % of dark backgrounds but only 34–39 % of light ones
+  (broken edges; the largest contour is not the card). Ranking candidates by convex-hull area
+  instead of contour area raised the overall success from 60 % to 68 %. Hence the hull ranking
+  and the fallback to the unrectified crop (`FallbackCardRectifier`).
+- **Rectifier parameters** chosen from a parameter sweep: working long side 960, Gaussian 5 × 5,
+  Canny 50/150, one 3 × 3 dilation, ε = 0.02 × perimeter, rank by hull area, aspect 1.25–2.0,
+  minimum area 5 % of the frame.
+- **Sharpness**: the Laplacian variance of the 856 × 540 grey card had a median of 14 on misread
+  frames and 34 on correctly read ones; a cut near 30 kept 70 % of frames with 96 % read
+  correctly among those accepted. The gate rejects below 25 and gives full vote weight from 150.
+  The absolute values depend on the source scale and camera, so they must be recalibrated on a
+  device.
+- **Resolution**: recognition degraded when the card was narrower than about 420 px in the frame
+  and was fine from 600 px. In portrait at 1280 × 720 the guide makes the card about 650 px wide,
+  so the app analyses 1280 × 720 frames (the preview stays at 1920 × 1080).
+- **Legacy binarisation** (C, a line-by-line port of the 0.x `pipeline.cc`) is strongly harmful:
+  after its Otsu text mask, a fixed threshold of 100 on the green channel erases field text whose
+  green channel is about 85–125. This is consistent with Sánchez-Rivero et al. (Computer Optics
+  47(4), 2023), who found Otsu binarisation harmful for ID documents captured from video. It is
+  not used.
 
 ## ID card parsing
 
@@ -357,13 +408,16 @@ emblem, photo) are dropped before parsing.
 | ----- | ------ | ------------------------------ | -------- |
 | Too dark | mean grey level | reject below 50 of 255 | none needed |
 | Glare | share of pixels with R, G and B all ≥ 250, over the whole card; ask the user to tilt the card | reject above 2 % (≈ 96 × 96 px on 856 × 540) | no published evaluation found; to be tuned on local images |
-| Sharpness | variance of the 3 × 3 Laplacian on the grey card | reject below 40; vote weight = variance / 250, at most 1 | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013 |
-| Resolution | the app requests 1920 × 1080 for `ImageAnalysis` instead of CameraX's 640 × 480 default | — | Android CameraX docs; effect to be measured |
+| Sharpness | variance of the 3 × 3 Laplacian on the grey card | reject below 25; vote weight = variance / 150, at most 1 | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013; [evaluation](#evaluation) |
+| Resolution | the app requests 1280 × 720 for `ImageAnalysis` (closest lower, then higher, if unavailable) instead of CameraX's 640 × 480 default | card ≈ 650 px wide in portrait | [evaluation](#evaluation): degraded below ≈ 420 px, fine from 600 px |
 | Low-light contrast (CLAHE, gamma) *(planned)* | off by default; A/B test only | — | no study found for deep OCR |
 
-The thresholds are constructor parameters. The defaults are starting values chosen on generated
-test patterns; the Laplacian variance depends on the image size, the content and the camera's
-processing, so all of them need tuning on real devices.
+The thresholds are constructor parameters. The sharpness defaults come from the
+[evaluation](#evaluation); the dark and glare defaults are untuned starting values. The Laplacian
+variance depends on the image size, the content and the camera's processing, so all of them must
+be recalibrated on a real device. When the fallback passes the unrectified crop on, the gate
+measures that crop, whose scale differs from the 856 × 540 card the sharpness values were
+measured on.
 
 ## Privacy and security controls
 

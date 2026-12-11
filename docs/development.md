@@ -37,7 +37,7 @@ Four Gradle modules, ports and adapters; each depends only on the ones above it:
 | ------ | ---- | -------- |
 | `:idcard-core` | Kotlin/JVM library | ID number, ethnicity, front-side parser, weighted frame voting, geometry |
 | `:idcard-scanner` | Android library | The ports `OcrEngine`, `CardRectifier`, `FrameQualityGate` and the `IdCardScanner` use case |
-| `:idcard-ppocr` *(planned)* | Android library | Adapters: PP-OCRv5 on ONNX Runtime, OpenCV card rectifier and quality gate, model download |
+| `:idcard-ppocr` | Android library | Adapters: PP-OCRv5 on ONNX Runtime, OpenCV card rectifier and quality gate, model download |
 | `:app` | Android app | Compose + CameraX sample |
 
 Details, the dependency graph and how to plug in another OCR engine:

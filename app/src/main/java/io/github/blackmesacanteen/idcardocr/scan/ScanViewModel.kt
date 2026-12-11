@@ -13,6 +13,7 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
 import io.github.blackmesacanteen.idcardocr.ocr.createOcrEngine
 import io.github.blackmesacanteen.idcardocr.ppocr.OpenCvCardRectifier
 import io.github.blackmesacanteen.idcardocr.ppocr.OpenCvQualityGate
+import io.github.blackmesacanteen.idcardocr.scanner.FallbackCardRectifier
 import io.github.blackmesacanteen.idcardocr.scanner.FrameHint
 import io.github.blackmesacanteen.idcardocr.scanner.IdCardScanner
 import io.github.blackmesacanteen.idcardocr.scanner.ScanProgress
@@ -279,7 +280,12 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     private fun createScanner(): IdCardScanner {
         val engine = createOcrEngine(getApplication())
         try {
-            val rectifier = OpenCvCardRectifier()
+            // Rectify when the card's outline is found, otherwise read the guide crop as it is:
+            // rectification helps with rotated cards but often fails on light backgrounds (see
+            // FallbackCardRectifier).
+            // 找到卡片轮廓时进行矫正，否则直接识别取景框裁剪结果：矫正对旋转的卡片有帮助，但在浅色
+            // 背景上常常失败（见 FallbackCardRectifier）。
+            val rectifier = FallbackCardRectifier(OpenCvCardRectifier())
             val gate = OpenCvQualityGate()
             val log = if (BuildConfig.DEBUG) StageTimingLog(engine) else null
             timings = log

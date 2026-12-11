@@ -22,15 +22,14 @@ internal object Geometry {
      * The four corners in the order top-left, top-right, bottom-right, bottom-left, ported from
      * `TextDetector.order_points_clockwise` in PaddleOCR v3.8.0 `tools/infer/predict_det.py`:
      * top-left has the smallest x + y, bottom-right the largest; of the other two, top-right has
-     * the smallest y − x. Ties go to the first point, as with `numpy.argmin`/`argmax`. The same
-     * rule orders the card corners in [OpenCvCardRectifier] (Rosebrock, "4 point OpenCV
-     * getPerspective Transform Example", PyImageSearch, 2014).
+     * the smallest y − x. Ties go to the first point, as with `numpy.argmin`/`argmax`. (The card
+     * corners in [OpenCvCardRectifier] use [orderQuadLongSideFirst] instead, which handles larger
+     * rotations.)
      *
      * 按左上、右上、右下、左下的顺序返回四个角点，移植自 PaddleOCR v3.8.0 `tools/infer/predict_det.py`
      * 中的 `TextDetector.order_points_clockwise`：左上角 x + y 最小，右下角最大；其余两个点中 y − x
-     * 较小的是右上角。并列时取第一个点，与 `numpy.argmin`/`argmax` 相同。[OpenCvCardRectifier] 也用
-     * 同样的规则对卡片四角排序（Rosebrock，"4 point OpenCV getPerspective Transform Example"，
-     * PyImageSearch，2014）。
+     * 较小的是右上角。并列时取第一个点，与 `numpy.argmin`/`argmax` 相同。（[OpenCvCardRectifier]
+     * 中的卡片四角改用 [orderQuadLongSideFirst] 排序，它能处理更大的旋转。）
      *
      * @param points exactly four points. / 恰好四个点。
      */
@@ -46,6 +45,47 @@ internal object Geometry {
         val topRight = rest.minBy { points[it].y - points[it].x }
         val bottomLeft = rest.maxBy { points[it].y - points[it].x }
         return listOf(points[topLeft], points[topRight], points[bottomRight], points[bottomLeft])
+    }
+
+    /**
+     * Orders a card's four corners clockwise (in image coordinates) by their angle around the
+     * centre, starting at the one with the smallest x + y, then moves the start by one corner if
+     * needed so that the first edge is a long side: the result is top-left, top-right,
+     * bottom-right, bottom-left of the card with its long side as the width. Unlike
+     * [orderPointsClockwise] this stays correct for in-plane rotations near 45°. Same as
+     * `order_quad` in `tools/eval/pipeline.py`.
+     *
+     * 按四个角点绕中心的角度对卡片角点做顺时针排序（图像坐标系），从 x + y 最小的点开始；必要时把起点
+     * 后移一个角点，使第一条边为长边：结果为以长边为宽的卡片的左上、右上、右下、左下。与
+     * [orderPointsClockwise] 不同，它在接近 45° 的平面内旋转下仍然正确。与 `tools/eval/pipeline.py`
+     * 中的 `order_quad` 相同。
+     *
+     * @param points exactly four points of a convex quadrilateral. / 凸四边形的恰好四个点。
+     */
+    fun orderQuadLongSideFirst(points: List<Pt>): List<Pt> {
+        require(points.size == 4) { "need 4 points" }
+        val cx = points.sumOf { it.x } / 4
+        val cy = points.sumOf { it.y } / 4
+        var ordered = points.sortedBy { kotlin.math.atan2(it.y - cy, it.x - cx) }
+        val start = ordered.indices.minBy { ordered[it].x + ordered[it].y }
+        ordered = List(4) { ordered[(start + it) % 4] }
+        val w = distance(ordered[0], ordered[1]) + distance(ordered[2], ordered[3])
+        val h = distance(ordered[1], ordered[2]) + distance(ordered[3], ordered[0])
+        if (h > w) ordered = List(4) { ordered[(1 + it) % 4] }
+        return ordered
+    }
+
+    /**
+     * Mean of the two longer opposite sides over the mean of the two shorter ones, of a
+     * quadrilateral ordered by [orderQuadLongSideFirst] (`quad_aspect` in `tools/eval`).
+     *
+     * 按 [orderQuadLongSideFirst] 排序的四边形中，两条较长对边的平均长度与两条较短对边平均长度之比
+     * （`tools/eval` 中的 `quad_aspect`）。
+     */
+    fun longOverShortSide(quad: List<Pt>): Double {
+        val w = distance(quad[0], quad[1]) + distance(quad[2], quad[3])
+        val h = distance(quad[1], quad[2]) + distance(quad[3], quad[0])
+        return w / maxOf(h, 1e-6)
     }
 
     /**

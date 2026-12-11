@@ -24,6 +24,9 @@ The 1.0 rewrite, in progress. It shares no code with 0.x. Design:
 
 ### Security
 
+- ONNX Runtime's telemetry content provider and its network permissions are removed, its
+  telemetry events are disabled, and the build fails if the merged manifest gains a permission
+  or a background component that is not on an allow-list.
 - Camera frames are no longer written to `DCIM/result.jpg`, and recognised text is no longer
   logged. Frames, text and results stay in memory, in every build type.
 - No `INTERNET` permission, no storage permission, Android backup off, `FLAG_SECURE` on every
@@ -31,6 +34,10 @@ The 1.0 rewrite, in progress. It shares no code with 0.x. Design:
 
 ### Added
 
+- The card is found and straightened with OpenCV (outline, perspective warp to 856 × 540);
+  when no outline is found, the frame cropped to the guide is read as it is. A quality gate
+  rejects dark, blurred or glare-covered frames. The camera is analysed at 1280 × 720.
+- An "Open-source licences" screen, reachable from the scan screen.
 - CI (unit tests, Android lint, debug build), CodeQL, dependency review, OpenSSF Scorecard and
   Dependabot with auto-merge of patch and minor updates.
 - A manual release workflow: signed APK with a checked certificate, `SHA256SUMS.txt`, a CycloneDX

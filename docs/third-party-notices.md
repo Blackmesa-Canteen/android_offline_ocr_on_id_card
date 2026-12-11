@@ -29,9 +29,12 @@ library in a release APK is listed in the release's CycloneDX SBOM (`sbom.cdx.js
   files are marked "Copyright (c) PaddlePaddle Authors"; its licence file names no holder and
   neither project ships a `NOTICE` file (checked at PaddleOCR v3.8.0 and OpenCV 4.14.0).
 
-The models and the dictionary are used unmodified. **TODO:** show these notices and the licence
-texts inside the app (for example an "Open-source licences" screen, or files under the APK's
-assets), so that the APK itself satisfies the requirements above and not only this repository.
+The models and the dictionary are used unmodified. The APK carries the licence texts as assets
+(`ppocr/licenses/` from `:idcard-ppocr`, `licenses/` from `:app`), including ONNX Runtime 1.32.0's
+`ThirdPartyNotices.txt` copied unchanged from the `v1.32.0` tag, and the app shows them on its
+"Open-source licences" screen. Parts of `:idcard-ppocr` are ported from PaddleOCR and PaddleX
+(Apache-2.0; each ported function names its source in the KDoc) and from Clipper 6.4.2 (Boost
+Software License 1.0, notice in `ClipperRoundOffset.kt`).
 
 ## Names
 

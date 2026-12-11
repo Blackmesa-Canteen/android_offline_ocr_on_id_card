@@ -26,9 +26,12 @@ import org.opencv.imgproc.Imgproc
  * The sharpness reported in [FrameQuality.sharpness] (the frame's vote weight) is the Laplacian
  * variance divided by [sharpLaplacianVariance], clamped to 0..1.
  *
- * The defaults are starting values for an 856 × 540 card from [OpenCvCardRectifier]; the
- * Laplacian variance depends on image size, content and camera processing, so all thresholds
- * need tuning on real devices.
+ * The sharpness defaults (reject below 25, full weight from 150; weight = variance / 150 in
+ * between, so an accepted frame weighs at least about 0.17) come from a local evaluation
+ * (`tools/eval`, limited evidence) on 856 × 540 cards: frames the pipeline misread had a median
+ * Laplacian variance of 14, frames it read correctly 34. The absolute values depend on the
+ * camera, its processing and the source scale, so they must be recalibrated on a device. The
+ * dark and glare defaults are untuned starting values.
  *
  * Contract: as for [FrameQualityGate]. Stateless apart from its parameters; holds no native
  * resources. Memory only.
@@ -46,8 +49,10 @@ import org.opencv.imgproc.Imgproc
  * [FrameQuality.sharpness]（该帧的投票权重）为拉普拉斯方差除以 [sharpLaplacianVariance]，并限制在
  * 0..1。
  *
- * 默认值是针对 [OpenCvCardRectifier] 输出的 856 × 540 卡片的初始值；拉普拉斯方差取决于图像尺寸、
- * 内容和相机处理，因此所有阈值都需要在真机上调整。
+ * 清晰度默认值（低于 25 拒绝，150 起为满权重；其间权重 = 方差 / 150，因此被接受的帧权重至少约为
+ * 0.17）来自在 856 × 540 卡片上的本地评估（`tools/eval`，证据有限）：流水线读错的帧拉普拉斯方差
+ * 中位数为 14，读对的为 34。绝对值取决于相机、其图像处理和源图尺度，因此必须在设备上重新标定。
+ * 过暗和反光的默认值是尚未调整的初始值。
  *
  * 约定：与 [FrameQualityGate] 相同。除参数外无状态；不持有原生资源。只在内存中处理。
  *
@@ -124,18 +129,23 @@ public class OpenCvQualityGate(
         public const val DEFAULT_MAX_GLARE_FRACTION: Double = 0.02
 
         /**
-         * Laplacian variance below which a frame is rejected as blurred.
+         * Laplacian variance below which a frame is rejected as blurred. Local evaluation
+         * (`tools/eval`, limited evidence): a cut near 30 kept 70 % of frames with 96 % of the
+         * accepted ones read correctly; 25 is slightly more permissive. Recalibrate on a device.
          *
-         * 拉普拉斯方差低于此值时，帧被判为模糊而拒绝。
+         * 拉普拉斯方差低于此值时，帧被判为模糊而拒绝。本地评估（`tools/eval`，证据有限）：阈值取 30
+         * 左右时保留 70% 的帧，其中 96% 读对；25 略为宽松。需在设备上重新标定。
          */
-        public const val DEFAULT_MIN_LAPLACIAN_VARIANCE: Double = 40.0
+        public const val DEFAULT_MIN_LAPLACIAN_VARIANCE: Double = 25.0
 
         /**
-         * Laplacian variance at which a frame counts as a full vote.
+         * Laplacian variance from which a frame counts as a full vote (local evaluation,
+         * `tools/eval`, limited evidence; recalibrate on a device).
          *
-         * 拉普拉斯方差达到此值时，该帧计为一整票。
+         * 拉普拉斯方差达到此值时，该帧计为一整票（本地评估，`tools/eval`，证据有限；需在设备上重新
+         * 标定）。
          */
-        public const val DEFAULT_SHARP_LAPLACIAN_VARIANCE: Double = 250.0
+        public const val DEFAULT_SHARP_LAPLACIAN_VARIANCE: Double = 150.0
     }
 }
 

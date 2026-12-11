@@ -76,11 +76,36 @@ import kotlinx.coroutines.awaitCancellation
 import java.util.concurrent.Executor
 
 /**
- * Analysis resolution: enough for small print on a card that fills most of the frame width.
+ * Analysis resolution, 1280 × 720 (or the closest the camera offers). In portrait the guide is
+ * 90 % of the 720 px width, so the card is about 650 px wide in the frame. In a local evaluation
+ * (`tools/eval`, limited evidence) recognition degraded when the card was narrower than about
+ * 420 px and was fine from 600 px; the rectified card is 856 px wide either way. A smaller frame
+ * also makes the conversion, crop and rectification cheaper than at 1920 × 1080.
  *
- * 分析分辨率：当卡片占据画面大部分宽度时，足以看清小字。
+ * 分析分辨率为 1280 × 720（或相机提供的最接近值）。竖屏时取景框占 720 px 宽度的 90%，因此卡片在帧中
+ * 约 650 px 宽。本地评估（`tools/eval`，证据有限）中，卡片窄于约 420 px 时识别变差，600 px 起没有问题；
+ * 矫正后的卡片无论如何都是 856 px 宽。较小的帧也使转换、裁剪和矫正比 1920 × 1080 时更省时。
  */
-private val ANALYSIS_RESOLUTION = Size(1920, 1080)
+private val ANALYSIS_RESOLUTION = Size(1280, 720)
+
+/**
+ * Preview resolution: only for what the user sees, so it stays at 1920 × 1080.
+ *
+ * 预览分辨率：只影响用户看到的画面，因此保持 1920 × 1080。
+ */
+private val PREVIEW_RESOLUTION = Size(1920, 1080)
+
+/**
+ * A 16:9 selector for [target], falling back to the closest lower, then higher, size.
+ *
+ * 面向 [target] 的 16:9 选择器，找不到时依次退而选择最接近的较小、较大尺寸。
+ */
+private fun resolutionSelector(target: Size): ResolutionSelector = ResolutionSelector.Builder()
+    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+    .setResolutionStrategy(
+        ResolutionStrategy(target, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+    )
+    .build()
 
 /**
  * Camera preview with the card guide. Preview and analysis are bound in one [UseCaseGroup] with
@@ -139,22 +164,13 @@ fun ScanScreen(
             return@LaunchedEffect
         }
         val bindRotation = currentRotation
-        val resolutionSelector = ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-            .setResolutionStrategy(
-                ResolutionStrategy(
-                    ANALYSIS_RESOLUTION,
-                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
-                ),
-            )
-            .build()
         val preview = Preview.Builder()
-            .setResolutionSelector(resolutionSelector)
+            .setResolutionSelector(resolutionSelector(PREVIEW_RESOLUTION))
             .setTargetRotation(bindRotation)
             .build()
             .apply { setSurfaceProvider { request -> surfaceRequest = request } }
         val analysis = ImageAnalysis.Builder()
-            .setResolutionSelector(resolutionSelector)
+            .setResolutionSelector(resolutionSelector(ANALYSIS_RESOLUTION))
             .setTargetRotation(bindRotation)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
