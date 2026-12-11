@@ -15,7 +15,8 @@ app 如何把相机画面变成中国居民身份证两面的字段，而画面�
    界面。
 3. **只读不写。** app 读取用户手持的证件，不生成、编辑或渲染证件图片，也不做人脸比对或活体
    检测。
-4. **供应链可验证。** 每个模型文件和依赖都按版本和校验和锁定，不匹配则构建失败。
+4. **供应链可验证。** 每个模型文件和依赖都按版本锁定；模型和处理图像的原生库（ONNX Runtime、
+   OpenCV）还按校验和锁定，不匹配则构建失败。
 
 <a id="techniques-used-no-llm"></a>
 ## 使用的技术（不用大模型）
@@ -449,7 +450,7 @@ Laplacian 方差取决于图像尺寸、内容和相机的图像处理，所以�
 | 截图和最近任务 | app 整个生命周期内整个窗口都设置 `FLAG_SECURE`：相机预览会显示证件，所以覆盖所有界面，而不只是结果界面 |
 | 旁人窥视 | 身份证号默认打码（`110101********1234`）；"重新扫描"和返回会清除数据 |
 | 数据留在内存中 | app 转到后台时清除结果（及部分投票），但旋转等配置变更时不清除 |
-| 模型或库被篡改 | 模型 URL 锁定到 commit，构建时校验 SHA-256；Maven 构件的 Gradle 依赖校验 *（计划中）* |
+| 模型或库被篡改 | 模型 URL 锁定到 commit，构建时校验 SHA-256；Gradle 依赖校验锁定 ONNX Runtime、OpenCV 和测试用 JavaCPP 库的 SHA-256；其他 Maven 构件只按版本信任（[dependency-verification.zh-CN.md](dependency-verification.zh-CN.md)） |
 | 依赖中的遥测 | ONNX Runtime 的遥测 provider 及其网络权限从合并后的 manifest 中移除，其遥测事件在运行时禁用（见 [OCR 引擎](#ocr-engine)） |
 | 依赖引入网络访问或后台组件 | `check` 在 `:app` 中运行 `checkDebugMergedManifest` 和 `checkReleaseMergedManifest`：若合并后的 manifest 请求 `CAMERA` 和 app 自己的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`（来自 androidx.core）以外的任何权限，或声明 app 包之外、且不在显式允许列表（`androidx.startup.InitializationProvider`、`androidx.camera.core.impl.MetadataHolderService`、`androidx.profileinstaller.ProfileInstallReceiver`）中的 provider、service 或 receiver，或声明不在其允许列表（emoji2 `EmojiCompatInitializer`、lifecycle `ProcessLifecycleInitializer`、`ProfileInstallerInitializer`）中的 App Startup 初始化器，构建即失败。错误信息列出每个违规条目 |
 

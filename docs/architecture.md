@@ -16,8 +16,9 @@ without the frame or the text ever leaving the phone's memory.
    logs, backups, screenshots or the recents screen.
 3. **Read, never write.** The app reads a card the user holds. It does not create, edit or
    render card images, and it does not do face matching or liveness checks.
-4. **Verifiable supply chain.** Every model file and dependency is pinned by version and
-   checksum, and the build fails on a mismatch.
+4. **Verifiable supply chain.** Every model file and dependency is pinned by version; the models
+   and the native libraries that process the image (ONNX Runtime, OpenCV) also by checksum, and
+   the build fails on a mismatch.
 
 ## Techniques used (no LLM)
 
@@ -499,7 +500,7 @@ measured on.
 | Screenshots and recents | `FLAG_SECURE` on the whole window for the app's lifetime: the camera preview shows the card, so every screen is covered, not only the result |
 | Shoulder surfing | ID number masked by default (`110101********1234`); "Scan again" and Back clear the data |
 | Data left in memory | Results (and partial votes) are cleared when the app goes to the background, though not on a configuration change such as rotation |
-| Tampered model or library | Model URLs pinned to a commit and checked by SHA-256 at build time; Gradle dependency verification for Maven artifacts *(planned)* |
+| Tampered model or library | Model URLs pinned to a commit and checked by SHA-256 at build time; Gradle dependency verification pins the SHA-256 of ONNX Runtime, OpenCV and the JavaCPP test libraries; other Maven artifacts are trusted by version ([dependency-verification.md](dependency-verification.md)) |
 | Telemetry in a dependency | ONNX Runtime's telemetry provider and its network permissions are removed from the merged manifest, and its telemetry events are disabled at run time (see [OCR engine](#ocr-engine)) |
 | A dependency adds network access or a background component | `check` runs `checkDebugMergedManifest` and `checkReleaseMergedManifest` in `:app`: the build fails if the merged manifest requests any permission other than `CAMERA` and the app's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (from androidx.core), or declares a provider, service or receiver outside the app's package that is not on an explicit allow-list (`androidx.startup.InitializationProvider`, `androidx.camera.core.impl.MetadataHolderService`, `androidx.profileinstaller.ProfileInstallReceiver`), or an App Startup initialiser not on its allow-list (emoji2 `EmojiCompatInitializer`, lifecycle `ProcessLifecycleInitializer`, `ProfileInstallerInitializer`). The error names each offending entry |
 
