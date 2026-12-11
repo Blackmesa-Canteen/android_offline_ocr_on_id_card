@@ -78,7 +78,7 @@ source, and checking recognition on a real device before merging (AGENTS.md, sec
 | Gradle (wrapper)                | 9.9.3      | `distributionSha256Sum` pinned in `gradle-wrapper.properties`     |
 | Android Gradle Plugin           | 9.5.3      | Built-in Kotlin; there is no `kotlin-android` plugin             |
 | Kotlin                          | 2.4.21     | Also the Compose compiler plugin version; below 2.4.30 so CodeQL can analyse it |
-| minSdk / compileSdk / targetSdk | 26 / 37 / 37 |                                                                |
+| minSdk / compileSdk / targetSdk | 26 / 37.1 / 37 |                                                                |
 | ABI                             | `arm64-v8a` only |                                                          |
 | Compose BOM / CameraX           | 2026.06.01 / 1.7.0 |                                                          |
 | binary-compatibility-validator  | 0.18.2     | API check for `:idcard-scanner`; `:idcard-core` uses Kotlin's built-in ABI validation |

@@ -25,7 +25,7 @@ android {
     // 36, not 37: the build container ships platform 36 only. Raise together with :app.
     // 用 36 而不是 37：构建容器只带有 platform 36。与 :app 一起升级。
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
