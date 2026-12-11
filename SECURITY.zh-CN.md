@@ -4,67 +4,41 @@
 
 ## 报告漏洞
 
-请通过 GitHub 的私密漏洞报告功能私下报告漏洞：打开仓库的 **Security** 标签页，选择
-**Report a vulnerability**
-（https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/security/advisories/new）。
-这是唯一的报告渠道。怀疑有漏洞时，请不要发公开的 issue、pull request 或 discussion。
+请通过 **Security → Report a vulnerability** 私下报告
+（https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/security/advisories/new），
+不要发公开 issue。请写明发现了什么、如何复现、影响的版本。只用虚构数据，不附身份证图片。
 
-报告里请写清楚你发现了什么、怎样复现、受影响的版本或 commit，以及你预计的影响。
-**请不要附上任何身份证的照片、截图或扫描件，也不要写真实的姓名、住址或身份证号**，
-哪怕是你自己的也不行。请用文字描述这些数据，或者用一眼就能看出是虚构的内容（比如张三，
-再加一个你自己编的身份证号）。
-
-本项目由一个人利用业余时间维护。每份报告都会看，但不承诺固定的响应或修复时间。
-确认的漏洞会在新版本里修复，并以 GitHub 安全公告（security advisory）的形式发布；
-除非报告者另有要求，公告里会致谢报告者。
+确认的问题会在新版本中修复，并以 GitHub 安全公告发布。本项目由一人维护，不承诺响应时间。
 
 ## 支持的版本
 
-| 版本               | 是否支持                                      |
-| ------------------ | --------------------------------------------- |
-| 最新的 1.x 版本    | 支持（目前还没有发布）                        |
-| 0.x                | 不支持；已撤下，见[旧版本](#legacy-versions-0x) |
-| `main` 分支        | 尽力而为；修复会先合入这里                    |
+| 版本          | 是否支持                                            |
+| ------------- | --------------------------------------------------- |
+| 最新 1.x      | 支持（尚未发布）                                    |
+| 0.x           | 不支持；已撤下，见[旧版本](#legacy-versions-0x)     |
+| `main`        | 尽力而为                                            |
 
 ## 威胁模型
 
-这个 app 读取的是身份证件，所以最主要的风险是个人数据离开手机内存。按照设计
-（[docs/architecture.md](docs/architecture.md)（英文）），app 没有 `INTERNET` 权限，也没有存储权限；
-不会把相机画面、文字或识别结果写入文件或 preferences；任何时候都不会把识别出的文字写进日志
-（debug 版本也一样）；关闭了 Android 备份；每个界面都设置了 `FLAG_SECURE`；app 一离开前台
-就清空识别结果。OCR 模型在构建时从锁定版本的 URL 下载，并用 SHA-256 校验，模型一旦被改动，
-构建就会失败。
+主要风险是个人数据离开手机内存。app 没有 `INTERNET` 和存储权限，不写入、不记录读到的内容，
+关闭备份，全程 `FLAG_SECURE`，离开前台即清空结果。模型在构建时校验 SHA-256。详见
+[docs/architecture.md](docs/architecture.md)（英文）。
 
-以下情况不在 app 的控制范围内：已被攻破或 root 过的手机、拥有无障碍服务或屏幕录制权限的恶意软件，
-以及有人站在用户背后偷看。相机预览本身由 Android 和 CameraX 负责。被篡改过的 APK 什么都做得出来；
-请只安装你校验过的发布版本（[docs/verifying-releases.zh-CN.md](docs/verifying-releases.zh-CN.md)）。
+app 无法防范：已 root 或被入侵的手机、有录屏或无障碍权限的恶意软件、被篡改的 APK
+（[校验发布包](docs/verifying-releases.zh-CN.md)）。
 
 ## 范围
 
-属于范围内的，例如：
+属于范围：识别数据进入存储、日志、剪贴板、备份、截图或网络；"重新扫描"或离开 app 后数据仍在；
+绕过模型校验；本仓库的工作流、签名和依赖。
 
-- **隐私问题：** 相机画面、识别出的文字或解析出的字段被写入存储、在用户没有要求时被写入剪贴板，
-  或出现在 logcat、备份、截图、最近任务界面里，或者被发送到设备之外；任何新增的权限或网络访问。
-- 数据在内存里保留得比需要的更久（比如点了"重新扫描"或离开 app 之后）。
-- 绕过模型的校验和检查，或者构建接受了本该拒绝的模型或依赖。
-- 本仓库的发布工作流、签名配置、依赖和 GitHub 工作流（供应链）。
-
-不属于范围内的：
-
-- ONNX Runtime、OpenCV、CameraX 或 PaddleOCR 模型中不影响本 app 的漏洞：请向上游报告。
-- 识别错误（某个字或某个字段读错了）。这些是普通 bug：请提 issue，只用虚构的文字。
-- 需要一部已被攻破的手机，或需要实际拿到一部已解锁手机才能实施的攻击。
-- 别人如何使用或部署这份代码的修改版。
+不属于范围：ONNX Runtime、OpenCV、CameraX 或 PaddleOCR 模型的上游问题（请向上游报告）；识别
+错误（请开 issue）；需要已被入侵或已解锁手机的攻击。
 
 <a id="legacy-versions-0x"></a>
-
 ## 旧版本（0.x）
 
-0.x 版是一个基于 Paddle-Lite 的演示。它会把每一帧处理过的相机画面（画上识别框）写到公共存储的
-`DCIM/result.jpg`，其他有存储权限的 app 都能读到；它还会把识别出的文字写进 logcat。
-它的 v0.2.0-alpha 发布包已于 2026-12-11 撤下。早期 commit 里曾包含一张身份证样例图片，
-现已从 git 历史中删除。
+0.x 版的 Paddle-Lite 演示会把每一帧处理结果存到公共存储的 `DCIM/result.jpg`，并在日志中记录
+识别文字。v0.2.0-alpha 已于 2026-12-11 撤下，git 历史中的一张样例身份证图片也已清除。
 
-如果你装过 0.x 版：请卸载它，并删除手机公共存储里的 `DCIM/result.jpg`（用文件管理器，或者
-`adb shell rm /sdcard/DCIM/result.jpg`）。如果你在本仓库历史重写之前 clone 或 fork 过它，
-请删掉那份副本，重新 clone。1.0 版不会做上面这些事，也不包含任何 0.x 的代码。
+装过 0.x 的请卸载并删除 `DCIM/result.jpg`。历史重写前 clone 过本仓库的，请重新 clone。
