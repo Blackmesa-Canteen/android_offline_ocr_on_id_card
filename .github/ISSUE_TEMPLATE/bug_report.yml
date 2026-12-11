@@ -1,0 +1,62 @@
+name: Bug report
+description: Something does not work as expected
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        > **Never attach a photo, screenshot, video or scan of an ID card** (real, your own,
+        > specimen or generated), and never paste a real name, address or ID number. Issues are
+        > public and cannot be fully deleted. Describe what was read wrongly in words, with made-up
+        > text (for example "the 3rd character of the name is read as 未 instead of 末").
+
+        If the app wrote card data to storage, logs or anywhere else, that is a privacy problem:
+        report it privately instead (see SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? No personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app
+        2. Hold the card in the frame under '...' lighting
+        3. See '...'
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: "Pixel 8, Android 16"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages or logs (text only)
+      description: >-
+        Paste text, not screenshots. Check that it contains no recognised card text before
+        posting; if it does, stop and report it privately (SECURITY.md).
+      render: shell
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmations
+      options:
+        - label: This report contains no image of an ID card and no real name, address or ID number.
+          required: true

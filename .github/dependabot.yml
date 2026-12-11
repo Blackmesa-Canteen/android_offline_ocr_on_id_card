@@ -1,0 +1,66 @@
+version: 2
+
+# Patch and minor updates are approved and auto-merged by dependabot-auto-merge.yml once the
+# required checks pass, except the dependencies that workflow holds for a human (AGP, Kotlin, the
+# Gradle wrapper, ONNX Runtime, OpenCV). Major updates always wait for a human.
+# The OCR models are not Gradle dependencies; Dependabot never sees them.
+# Rules for assistants and maintainers: AGENTS.md, "Dependency maintenance".
+
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7 # let a release age before proposing it; security updates are not delayed
+    commit-message:
+      prefix: deps
+    # Versions that cannot work here: a PR for them would only fail CI. Give every entry its
+    # reason, and list it in AGENTS.md section 5.
+    ignore:
+      # CodeQL (a required check) cannot analyse Kotlin 2.4.30 or later yet. Remove this entry
+      # when a CodeQL release supports the newer Kotlin.
+      - dependency-name: "org.jetbrains.kotlin:*"
+        versions: ["[2.4.30,)"]
+      - dependency-name: "org.jetbrains.kotlin.*"
+        versions: ["[2.4.30,)"]
+    groups:
+      # Kotlin and the Compose compiler plugin share one version; they must move together.
+      kotlin:
+        patterns:
+          - "org.jetbrains.kotlin*"
+      android-gradle-plugin:
+        patterns:
+          - "com.android.*"
+      # Patch and minor bumps of everything else arrive as one PR, which is auto-merged. Updates
+      # that wait for a human are kept out of it, so that they do not hold the rest back.
+      gradle-minor-patch:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "gradle-wrapper"
+          - "com.microsoft.onnxruntime*"
+          - "org.opencv*"
+        update-types:
+          - minor
+          - patch
+    # Major updates outside the groups above are not grouped: each one gets its own PR.
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7 # let a release age before proposing it; security updates are not delayed
+    commit-message:
+      prefix: deps
+    groups:
+      # Patch and minor bumps in one PR (auto-merged); each major update gets its own PR.
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
