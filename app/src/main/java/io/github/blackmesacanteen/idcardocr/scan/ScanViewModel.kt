@@ -9,6 +9,7 @@ import androidx.camera.core.ImageProxy
 import androidx.lifecycle.AndroidViewModel
 import io.github.blackmesacanteen.idcardocr.BuildConfig
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
+import io.github.blackmesacanteen.idcardocr.core.idcard.PartialResult
 import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
 import io.github.blackmesacanteen.idcardocr.ocr.createOcrEngine
 import io.github.blackmesacanteen.idcardocr.ppocr.OpenCvCardRectifier
@@ -35,23 +36,29 @@ import java.util.concurrent.atomic.AtomicInteger
 sealed interface ScanUiState {
     /**
      * [stableFields] of the [requiredFields] needed for a result have been read consistently;
-     * [hint] tells the user what to change when the last frame was rejected.
+     * [hint] tells the user what to change when the last frame was rejected; [partial] holds what
+     * has been read so far (personal data, memory only; null before the first read frame).
      *
      * 结果所需的 [requiredFields] 个字段中，已有 [stableFields] 个被稳定读出；上一帧被拒绝时，
-     * [hint] 告诉用户应做什么调整。
+     * [hint] 告诉用户应做什么调整；[partial] 保存目前已读出的内容（个人数据，只在内存中；第一帧被识别
+     * 之前为 null）。
      */
     data class Scanning(
         val stableFields: Int,
         val requiredFields: Int,
         val hint: FrameHint = FrameHint.NONE,
+        val partial: PartialResult? = null,
     ) : ScanUiState
 
     /**
-     * The complete result; personal data kept in memory only.
+     * The result; personal data kept in memory only. [incomplete] is set when the scan timed out:
+     * [card] then holds the stable and the leading values, and [IncompleteScan] says how each was
+     * voted and why the scan did not complete.
      *
-     * 完整的识别结果；属于个人数据，只保存在内存中。
+     * 识别结果；属于个人数据，只保存在内存中。扫描超时时设置 [incomplete]：此时 [card] 包含稳定值和
+     * 领先的值，[IncompleteScan] 说明每个值的投票情况以及扫描未完成的原因。
      */
-    data class Result(val card: IdCardFront) : ScanUiState
+    data class Result(val card: IdCardFront, val incomplete: IncompleteScan? = null) : ScanUiState
 
     /**
      * The OCR engine (models or native libraries) could not be loaded. Not retried by itself; the
@@ -111,11 +118,56 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     private var scannerGeneration = 0
 
     /**
-     * Per-stage timing log; debug builds only, created with the scanner.
+     * Per-frame stage timings and, while the debug overlay is on, the raw lines; created with the
+     * scanner. Analysis thread only.
      *
-     * 分阶段耗时日志；仅 debug 构建，与扫描器一同创建。
+     * 每帧各阶段的耗时，以及调试浮层打开时的原始文本行；与扫描器一同创建。只在分析线程上使用。
      */
-    private var timings: StageTimingLog? = null
+    private var probe: FrameProbe? = null
+
+    /**
+     * When the timing line was last logged (debug builds only), in [System.nanoTime].
+     *
+     * 上次写耗时日志的时间（仅 debug 构建），以 [System.nanoTime] 计。
+     */
+    private var lastTimingLog = 0L
+
+    /**
+     * Skips frames taken while the phone moves; registered by the scan screen while it is started.
+     *
+     * 跳过手机移动时拍到的帧；扫描界面处于 started 状态时由其注册。
+     */
+    val motion = MotionMonitor(application)
+
+    private val settings = UiSettings(application)
+    private val _debugOverlay = MutableStateFlow(settings.debugOverlay)
+
+    /**
+     * Whether the debug overlay is on (the only persisted setting).
+     *
+     * 调试信息浮层是否打开（唯一持久化的设置）。
+     */
+    val debugOverlay: StateFlow<Boolean> = _debugOverlay.asStateFlow()
+
+    private val _diagnostics = MutableStateFlow<FrameDiagnostics?>(null)
+
+    /**
+     * The last frame's diagnostics while the debug overlay is on, otherwise null. Holds raw OCR
+     * lines: shown on screen only, never logged or stored.
+     *
+     * 调试浮层打开时上一帧的诊断信息，否则为 null。包含原始 OCR 文本行：只显示在屏幕上，从不写入日志
+     * 或存储。
+     */
+    val diagnostics: StateFlow<FrameDiagnostics?> = _diagnostics.asStateFlow()
+
+    private val _motionSnapshot = MutableStateFlow<MotionSnapshot?>(null)
+
+    /**
+     * Motion values for the debug overlay (numbers only); null while the overlay is off.
+     *
+     * 供调试浮层使用的运动数值（只有数字）；浮层关闭时为 null。
+     */
+    val motionSnapshot: StateFlow<MotionSnapshot?> = _motionSnapshot.asStateFlow()
 
     /**
      * Incremented by [scanAgain]; frames from an older generation are discarded.
@@ -141,14 +193,39 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             // An engine failure stays until the user retries; there is no scan data to drop.
             // 引擎失败状态会保持到用户重试；没有需要丢弃的扫描数据。
             if (_state.value !is ScanUiState.EngineUnavailable) _state.value = initialState()
+            _diagnostics.value = null
         }
         // Drop the partial vote now, not at the next frame: after ON_STOP no frame may come.
         // 立即丢弃部分投票，而不是等到下一帧：ON_STOP 之后可能不会再有帧。
         try {
-            analysisThread.execute { scanner?.reset() }
+            analysisThread.execute {
+                scanner?.reset()
+                probe?.clear()
+            }
         } catch (e: RejectedExecutionException) {
             // Cleared: onCleared already closes the scanner.
             // 已清除：onCleared 会关闭扫描器。
+        }
+    }
+
+    /**
+     * Turns the debug overlay on or off and stores the choice (the app's only stored setting).
+     * Turning it off drops the overlay's data at once.
+     *
+     * 打开或关闭调试信息浮层并保存该选择（应用唯一存储的设置）。关闭时立即丢弃浮层的数据。
+     */
+    fun setDebugOverlay(on: Boolean) {
+        settings.debugOverlay = on
+        _debugOverlay.value = on
+        if (!on) {
+            _diagnostics.value = null
+            _motionSnapshot.value = null
+            try {
+                analysisThread.execute { probe?.clear() }
+            } catch (e: RejectedExecutionException) {
+                // Cleared: nothing left to drop.
+                // 已清除：没有需要丢弃的内容。
+            }
         }
     }
 
@@ -214,8 +291,8 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
                 scanner.reset()
                 scannerGeneration = frameGeneration
             }
-            timings?.frameStarted()
-            scanner.process(card).also { timings?.frameFinished(it) }
+            probe?.frameStarted()
+            scanner.process(card).also { publishDiagnostics(it) }
         } finally {
             card.recycle()
         }
@@ -227,11 +304,39 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
                 is ScanProgress.InProgress -> ScanUiState.Scanning(
                     stableFields = progress.stableFields.count { it in progress.required },
                     requiredFields = progress.required.size,
+                    partial = progress.partial,
                 )
                 // Keep the progress so far; only the hint changes.
                 // 保留目前的进度，只更新提示。
                 is ScanProgress.Rejected -> current.copy(hint = progress.hint)
+                is ScanProgress.TimedOut -> ScanUiState.Result(
+                    card = progress.partial.card,
+                    incomplete = IncompleteScan.from(progress),
+                )
             }
+        }
+    }
+
+    /**
+     * Debug builds: logs the stage timings at most once per second (numbers only). While the
+     * overlay is on: publishes the frame's diagnostics and the motion values to the screen.
+     * Analysis thread.
+     *
+     * debug 构建：最多每秒记录一次各阶段耗时（只有数字）。浮层打开时：把该帧的诊断信息和运动数值
+     * 发布到界面。分析线程。
+     */
+    private fun publishDiagnostics(progress: ScanProgress) {
+        val diagnostics = probe?.frameFinished(progress) ?: return
+        if (BuildConfig.DEBUG) {
+            val now = System.nanoTime()
+            if (now - lastTimingLog >= TIMING_LOG_INTERVAL_NANOS) {
+                lastTimingLog = now
+                Log.d(TIMING_TAG, diagnostics.timings.logLine())
+            }
+        }
+        if (_debugOverlay.value) {
+            _diagnostics.value = diagnostics
+            _motionSnapshot.value = motion.snapshot()
         }
     }
 
@@ -287,12 +392,17 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             // 背景上常常失败（见 FallbackCardRectifier）。
             val rectifier = FallbackCardRectifier(OpenCvCardRectifier())
             val gate = OpenCvQualityGate()
-            val log = if (BuildConfig.DEBUG) StageTimingLog(engine) else null
-            timings = log
+            val frameProbe = FrameProbe(
+                ocrTimings = { engine.lastTimings },
+                captureLines = { _debugOverlay.value },
+            )
+            probe = frameProbe
             return IdCardScanner(
-                engine = engine,
-                rectifier = log?.timed(rectifier) ?: rectifier,
-                qualityGate = log?.timed(gate) ?: gate,
+                engine = frameProbe.timed(engine),
+                rectifier = frameProbe.timed(rectifier),
+                qualityGate = frameProbe.timed(gate),
+                timeoutMillis = SCAN_TIMEOUT_MILLIS,
+                motionGate = motion,
             )
         } catch (e: Throwable) {
             // The engine holds the loaded models; do not leak it.
@@ -304,6 +414,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         cleared.set(true)
+        motion.stop()
         analysisThread.execute {
             try {
                 scanners.take()?.close()
@@ -311,20 +422,30 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
                 Log.w(TAG, "Closing the scanner failed: ${e.javaClass.name}")
             }
             scanner = null
-            timings = null
+            probe = null
         }
         analysisThread.shutdown()
     }
 
-    private companion object {
-        const val TAG = "ScanViewModel"
+    companion object {
+        private const val TAG = "ScanViewModel"
+        private const val TIMING_TAG = "ScanTimings"
+        private const val TIMING_LOG_INTERVAL_NANOS = 1_000_000_000L
+
+        /**
+         * How long a scan may take from its first accepted frame before the result screen shows
+         * what was read and why the scan did not complete.
+         *
+         * 一次扫描从第一帧被接受起可用的时长；超时后结果界面显示已读出的内容以及扫描未完成的原因。
+         */
+        const val SCAN_TIMEOUT_MILLIS: Long = IdCardScanner.DEFAULT_TIMEOUT_MILLIS
 
         /**
          * The state before any field has been read.
          *
          * 尚未读出任何字段时的状态。
          */
-        fun initialState() = ScanUiState.Scanning(
+        private fun initialState() = ScanUiState.Scanning(
             stableFields = 0,
             requiredFields = VoteResult.REQUIRED_FIELDS.size,
         )

@@ -82,8 +82,8 @@ without touching the scanner or the parser.
 
 | Module | Kind | Package `io.github.blackmesacanteen.idcardocr.` | Public API (what a consumer uses) |
 | ------ | ---- | ----------------------------------------------- | --------------------------------- |
-| `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `CardField`) |
-| `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`; defaults `PassThroughRectifier`, `AcceptAllGate`; use case `IdCardScanner` with `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
+| `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`, `InvalidIdNumber`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `PartialResult`, `FieldVote`, `CardField`) |
+| `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`, `MotionGate`; defaults `PassThroughRectifier`, `AcceptAllGate`, `AlwaysSteady`; use case `IdCardScanner` with `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
 | `:idcard-ppocr` | Android library | `ppocr` | `PpOcrEngine` (an `OcrEngine`: PP-OCRv5 on ONNX Runtime, + `OcrStageTimings`), `OpenCvCardRectifier` (a `CardRectifier`) and `OpenCvQualityGate` (a `FrameQualityGate`) |
 | `:app` | Android application | root, `scan`, `ui`, `ocr` | none: the sample app. Compose screens, CameraX binding, crop to the on-screen guide, `ScanViewModel`, the engine factory (`createOcrEngine`), the open-source licences screen |
 
@@ -92,9 +92,11 @@ without touching the scanner or the parser.
   data in `toString()`. `Ethnicity` and the parser's helpers are `internal`.
 - **`:idcard-scanner`** depends on `:idcard-core` (as `api`, since its signatures use core types)
   and on the Android SDK for `Bitmap`; no AndroidX, CameraX, Compose, ONNX Runtime or OpenCV.
-  `IdCardScanner.process(frame)` runs one frame through rectify → quality gate → OCR → parse →
-  weighted vote and returns `Rejected(hint)`, `InProgress(stableFields, required)` or
-  `Complete(card)`. It is single-threaded by contract, never logs, and owns the bitmaps it
+  `IdCardScanner.process(frame)` runs one frame through motion gate → rectify → quality gate →
+  OCR → parse → weighted vote and returns `Rejected(hint)`,
+  `InProgress(stableFields, required, partial)`, `Complete(card)` or, 15 s
+  (`DEFAULT_TIMEOUT_MILLIS`, a constructor parameter) after the first accepted frame,
+  `TimedOut(partial, missing, lastHint)`. It is single-threaded by contract, never logs, and owns the bitmaps it
   creates (the rectified card) but never the caller's frame; the KDoc states these contracts.
 - **`:idcard-ppocr`** depends on `:idcard-scanner` (as `api`), ONNX Runtime
   (`com.microsoft.onnxruntime:onnxruntime-android:1.32.0`) and OpenCV (`org.opencv:opencv:4.14.0`).
@@ -119,8 +121,9 @@ class MyOcrEngine : OcrEngine {
 val scanner = IdCardScanner(engine = MyOcrEngine())   // on the analysis thread
 when (val progress = scanner.process(croppedFrame)) {
     is ScanProgress.Complete -> show(progress.card)
-    is ScanProgress.InProgress -> showProgress(progress.stableFields, progress.required)
+    is ScanProgress.InProgress -> showProgress(progress.partial)   // leading values, ✓ or …
     is ScanProgress.Rejected -> showHint(progress.hint)
+    is ScanProgress.TimedOut -> showIncomplete(progress.partial, progress.missing)
 }
 scanner.close()                                       // also closes MyOcrEngine
 ```
@@ -213,9 +216,34 @@ ONNX Runtime runs on the CPU with 4 intra-op threads per session, 1 inter-op thr
 execution and all graph optimisations (`ALL_OPT`). Both models are read from the APK's assets as
 bytes when the engine is created, on the analysis thread, and both sessions are closed in
 `close()`. OpenCV's native library is loaded once per process with `OpenCVLoader.initLocal()`.
-`PpOcrEngine.lastTimings` reports the det, post-process and rec times of the last call (numbers
-only); debug builds of the app log them, with the rectify, gate and parse times, at most once per
-second.
+`PpOcrEngine.lastTimings` reports the det, post-process and rec times of the last call and the
+recogniser's work (detected and returned lines, batches, total padded input width), numbers only;
+debug builds of the app log them, with the rectify, gate and parse times, at most once per
+second (`ScanTimings`).
+
+**Execution provider.** XNNPACK (`SessionOptions.addXnnpack`, present in
+`onnxruntime-android` 1.32.0; configured as ONNX Runtime's
+[XNNPACK EP page](https://onnxruntime.ai/docs/execution-providers/Xnnpack-ExecutionProvider.html)
+recommends: XNNPACK `intra_op_num_threads`, ORT pool 1, no spinning) is not used. On a Pixel 10a
+(Android 17) the recognition model crashed the process with SIGSEGV inside `OrtSession.run`
+under XNNPACK, even on a zero input; a native crash cannot be caught, so a "fall back to CPU if
+adding the provider throws" does not protect against it. Detection ran, but 1.1–2.5× slower than
+the CPU provider (`DemoCardBenchmarkTest` and a raw-session probe). The benchmark keeps an internal detection-only
+switch to repeat the measurement after an ONNX Runtime upgrade.
+
+**Recognition cost.** Batching follows PaddleOCR: lines sorted by aspect ratio, batches of 6,
+each padded to its widest line and at least 320 px. On the demo card (856 × 540) detection finds
+12 lines, none dropped by `drop_score`, so no background false positives there; 2 batches, total
+padded width about 4 900 px. The recogniser's output is batch × steps × 18 385 classes (about
+15 million floats for a full batch); ONNX Runtime's `getFloatBuffer` already returns a copy, and
+the pipeline used to copy that again into a new array before CTC decoding. That second copy is
+gone (decoding reads the buffer's backing array), but it saved only about 6 %: in the
+benchmark's debuggable process, copying and decoding (an argmax over 18 385 classes per step, in
+Kotlin) took about 700 ms of a 1.6–1.9 s recognition, the model itself 0.9–1.1 s. Debug builds
+of the app are debuggable too, so their timings overstate the Kotlin steps; "Debug info" shows the
+same timings in a release build. Over 60 runs in a row on one input recognition and detection both rose by
+about 10 % (heat), so repeated runs do not explain a rise from 140 ms to 1 s in the app; the recognition time follows the number and width of the lines (`recWidth` in the
+timing line).
 
 **Detection size.** A rectified card is 856 × 540, so the detector input is 864 × 544 and the card
 is not scaled. With `max`/960 (the defaults of `tools/infer/utility.py`) a larger image passed
@@ -293,8 +321,9 @@ Checks:
   made PP-OCRv5 far worse, so it stays dropped.
   The goal it served, ignoring the background pattern, is met instead by rectifying the card and
   keeping only boxes inside known field areas.
-- **Speed and accuracy** (not done): per-frame time for each stage and recognition accuracy on a
-  real card, measured on a real phone. JVM test timings on a desktop say nothing about phones.
+- **Speed and accuracy on a phone**: `DemoCardBenchmarkTest` (instrumented, `:idcard-ppocr`)
+  runs the engine on the demo card and checks the printed fields against its ground truth; see
+  [Testing](#testing). Accuracy on real cards is checked by the maintainer only.
 
 ## Card rectification
 
@@ -396,6 +425,17 @@ exceeds 1.0 a value always needs at least N frames. Focus-weighted integration o
 results lowered the mean error on MIDV-500 from 0.0634 (unweighted) to 0.0510 (Petrova, Bulatov,
 Arlazarov, ICMV 2019, arXiv 1911.12028). The OpenCV quality gate supplies the sharpness.
 
+While scanning, `VoteResult.partial` (a `PartialResult`) gives the leading value of every field,
+stable or not, with its vote share (its frames' weight over the window's weight), so the scan
+screen shows what is being read: ✓ for a stable value, … for a leading one. An ID-like text that
+fails validation is kept as `IdCardFront.invalidIdNumber` (`InvalidIdNumber`: the text and the
+first failing check, `IdNumberError`) and competes with valid readings by weight, so the screen
+can say "checksum mismatch" or "invalid date". If no complete result is found within 15 s of the
+first accepted frame, `IdCardScanner` returns `TimedOut` with the partial result and the missing
+fields, and the app shows the result screen as "Scan incomplete" with the reasons (an invalid ID
+number and why, fields read inconsistently or not at all, no card, the last frame's rejection).
+The time-out uses `System.nanoTime` in the scanner and an injected clock in the unit tests.
+
 *(planned)* After rectification the card layout is fixed, so each detected line is assigned to a
 field by its position on the card, and lines outside every field area (background pattern,
 emblem, photo) are dropped before parsing.
@@ -411,6 +451,14 @@ emblem, photo) are dropped before parsing.
 | Sharpness | variance of the 3 × 3 Laplacian on the grey card | reject below 25; vote weight = variance / 150, at most 1 | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013; [evaluation](#evaluation) |
 | Resolution | the app requests 1280 × 720 for `ImageAnalysis` (closest lower, then higher, if unavailable) instead of CameraX's 640 × 480 default | card ≈ 650 px wide in portrait | [evaluation](#evaluation): degraded below ≈ 420 px, fine from 600 px |
 | Low-light contrast (CLAHE, gamma) *(planned)* | off by default; A/B test only | — | no study found for deep OCR |
+| Motion | `MotionGate` port, asked before the rectifier; the app's `MotionMonitor` reads the gyroscope (accelerometer without one) at `SENSOR_DELAY_GAME`, no permission, registered only while the scan screen is started; a frame is skipped with "hold still" if the angular speed exceeded 0.35 rad/s in the last 150 ms | 0.35 rad/s (≈ 20°/s), 150 ms; untuned | [evaluation](#evaluation): motion blur raised the character error rate to 0.36–0.75 at severity 2–3 |
+| Exposure and stabilisation | Camera2 interop on preview and analysis: a fixed 30 fps `CONTROL_AE_TARGET_FPS_RANGE` from the camera's ranges (caps the exposure at about 33 ms; "too dark" suggests the torch), optical stabilisation when the camera lists it. Video stabilisation stays off: it crops and shifts frames, so the analysis frame would no longer match the guide | — | — |
+| Focus and metering | `FocusMeteringAction` (AF + AE, no auto-cancel) on the guide's region in the analysis frame, repeated every 5 s and on a tap | — | — |
+
+Why the motion check is a port of the scanner and not a check in the app before `process`: the
+skipped frame then goes through the same `Rejected(HOLD_STILL)` path as a blurred one, it still
+counts for the time-out, other users of the library get the same seam, and the sensor code stays
+in the app (the scanner knows only `isSteady()`).
 
 The thresholds are constructor parameters. The sharpness defaults come from the
 [evaluation](#evaluation); the dark and glare defaults are untuned starting values. The Laplacian
@@ -424,8 +472,9 @@ measured on.
 | Risk | Control |
 | ---- | ------- |
 | Data sent off the device | No `INTERNET` permission; no analytics or crash-reporting SDKs |
-| Images or text left on storage | No storage permissions; nothing written to files or preferences; bitmaps recycled after each frame |
+| Images or text left on storage | No storage permissions; nothing recognised is written to files or preferences; bitmaps recycled after each frame. The only stored data is one UI setting, whether "Debug info" is on (private `SharedPreferences`, not backed up) |
 | Text in logcat | Recognised text, ID numbers, names and addresses are never logged, including in debug builds |
+| Debug overlay | "Debug info" on the scan screen (all build types, off by default) shows the raw OCR lines of the last read frame, stage timings, counts and the motion state on screen only (`FLAG_SECURE`); the lines are kept in memory only while it is on and are dropped with the scan |
 | Backups | `android:allowBackup="false"` |
 | Screenshots and recents | `FLAG_SECURE` on the whole window for the app's lifetime: the camera preview shows the card, so every screen is covered, not only the result |
 | Shoulder surfing | ID number masked by default (`110101********1234`); "Scan again" and Back clear the data |
@@ -502,10 +551,19 @@ certificate fingerprint, so a debug-signed build cannot be published by mistake.
   blurred, saturated patch, darkened), and an end-to-end run with the real models on rendered
   plain text lines (`tools/render_text_sample.py`). The highgui module of that OpenCV build needs
   GTK, so the tests load `libopencv_java.so` and its dependencies directly, without highgui.
-- **Instrumented tests** (`:idcard-ppocr:connectedDebugAndroidTest`, run by the maintainer on an
-  arm64 device) cover what only a device has: `Bitmap` conversion, the native libraries in the
-  APK and the assets, with drawn text and a drawn quadrilateral.
-- No test uses an image of an ID card. The repository contains no image of any ID card, real,
-  specimen or synthetic; the test images are generated shapes, probability maps and plain text.
+- **Instrumented tests** (`:idcard-ppocr:connectedDebugAndroidTest`, run on an arm64 device, not
+  in CI) cover what only a device has: `Bitmap` conversion, the native libraries in the APK and
+  the assets, with drawn text and a drawn quadrilateral. `DemoCardBenchmarkTest` runs the whole
+  engine on the demo card at its source size and at 856 × 540, checks every printed field
+  against `testdata/demo-card/front.json` (the ID number must come back as invalid with a
+  checksum error), and logs per-stage median and 90th-percentile times for several ONNX Runtime
+  settings, line counts on variants generated at test time, and the rec time over 60 runs in a
+  row, numbers only (logcat tag `DemoCardBenchmark`). It runs in a blank activity of the test
+  APK so the process is in the foreground; on a locked phone the numbers are still much higher
+  than in the app, so compare settings, not absolute times.
+- The only ID card image in the repository is the maintainer-approved fictional demo card
+  `testdata/demo-card/front.png` (see its README), wired into the androidTest assets of
+  `:idcard-ppocr` in place. Other test images are generated shapes, probability maps and plain
+  text.
 - **On-device checks** are done by the maintainer with their own card and images that stay on
   their machine.

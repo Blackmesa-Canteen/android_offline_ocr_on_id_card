@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test APK only. A blank activity keeps the instrumentation process in the foreground while the
+     benchmark runs, so it is scheduled like the app (not on the background CPU set).
+     仅用于测试 APK。一个空白 activity 让插桩进程在基准测试期间保持前台，使其调度方式与应用相同
+     （不在后台 CPU 集合上运行）。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="android.app.Activity"
+            android:exported="false" />
+    </application>
+</manifest>

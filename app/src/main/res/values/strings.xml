@@ -40,6 +40,33 @@
     <string name="warning_id_number_corrected">Some characters of the ID number were corrected (for example O to 0).</string>
     <string name="warning_ethnicity_unrecognized">The ethnicity was not recognised.</string>
 
+    <string name="scan_debug_toggle">Debug info</string>
+    <string name="scan_debug_on">On</string>
+    <string name="scan_debug_off">Off</string>
+    <string name="field_confirmed">Confirmed</string>
+    <string name="field_reading">Reading, %1$d%% of recent frames</string>
+    <string name="field_not_read_yet">—</string>
+    <string name="id_error_checksum">Checksum mismatch</string>
+    <string name="id_error_invalid_date">Invalid date of birth in the number</string>
+    <string name="id_error_future_date">Date of birth in the number is in the future</string>
+    <string name="id_error_format">Not an 18-character ID number</string>
+
+    <string name="result_incomplete_title">Scan incomplete</string>
+    <string name="result_incomplete_note">Values marked … were not read the same way in enough frames. Check them on the card.</string>
+    <string name="result_reasons_title">Why the scan did not complete</string>
+    <string name="reason_no_card">No card text was read. Place the photo side inside the frame.</string>
+    <string name="reason_id_invalid">ID number: %1$s.</string>
+    <string name="reason_not_stable">%1$s: not read the same way often enough.</string>
+    <string name="reason_not_found">%1$s: not found.</string>
+
+    <string name="debug_title">Debug info (on screen only, never stored)</string>
+    <string name="debug_collapse">Collapse debug info</string>
+    <string name="debug_expand">Expand debug info</string>
+    <string name="debug_no_frame">No frame read yet.</string>
+    <string name="debug_lines">OCR lines of the last read frame: %1$d shown, %2$d detected</string>
+    <string name="debug_motion_skipping">skipping frames</string>
+    <string name="debug_motion_steady">steady</string>
+
     <string name="scan_again">Scan again</string>
 
     <string name="engine_error">The OCR models could not be loaded.</string>

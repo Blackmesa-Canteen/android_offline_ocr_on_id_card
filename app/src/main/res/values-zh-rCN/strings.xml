@@ -40,6 +40,33 @@
     <string name="warning_id_number_corrected">身份证号码中的部分字符已被纠正（例如 O 改为 0）。</string>
     <string name="warning_ethnicity_unrecognized">未能识别民族。</string>
 
+    <string name="scan_debug_toggle">调试信息</string>
+    <string name="scan_debug_on">开</string>
+    <string name="scan_debug_off">关</string>
+    <string name="field_confirmed">已确认</string>
+    <string name="field_reading">识别中，最近帧中占 %1$d%%</string>
+    <string name="field_not_read_yet">—</string>
+    <string name="id_error_checksum">校验位不符</string>
+    <string name="id_error_invalid_date">号码中的出生日期无效</string>
+    <string name="id_error_future_date">号码中的出生日期晚于今天</string>
+    <string name="id_error_format">不是 18 位身份号码</string>
+
+    <string name="result_incomplete_title">扫描未完成</string>
+    <string name="result_incomplete_note">标有 … 的内容未在足够多的帧中得到一致结果，请对照证件核对。</string>
+    <string name="result_reasons_title">未完成的原因</string>
+    <string name="reason_no_card">未读到证件文字。请将人像面放入框内。</string>
+    <string name="reason_id_invalid">身份证号码：%1$s。</string>
+    <string name="reason_not_stable">%1$s：多次识别结果不一致。</string>
+    <string name="reason_not_found">%1$s：未找到。</string>
+
+    <string name="debug_title">调试信息（只显示在屏幕上，从不保存）</string>
+    <string name="debug_collapse">收起调试信息</string>
+    <string name="debug_expand">展开调试信息</string>
+    <string name="debug_no_frame">尚未识别任何帧。</string>
+    <string name="debug_lines">最近一次识别帧的 OCR 文本行：显示 %1$d 行，检测到 %2$d 个</string>
+    <string name="debug_motion_skipping">正在跳过帧</string>
+    <string name="debug_motion_steady">稳定</string>
+
     <string name="scan_again">重新扫描</string>
 
     <string name="engine_error">无法加载 OCR 模型。</string>

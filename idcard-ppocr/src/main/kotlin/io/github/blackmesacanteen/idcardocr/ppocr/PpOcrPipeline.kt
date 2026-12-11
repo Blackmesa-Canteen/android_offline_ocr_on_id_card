@@ -8,6 +8,8 @@ import io.github.blackmesacanteen.idcardocr.core.geometry.Quad
 import io.github.blackmesacanteen.idcardocr.core.ocr.TextLine
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.logging.Logger
 
@@ -33,6 +35,14 @@ import java.util.logging.Logger
  * @param threads ONNX Runtime intra-op threads per session. / 每个会话的 ONNX Runtime 算子内线程数。
  * @param dropScore lines with a lower confidence are dropped (PaddleOCR `drop_score`). / 置信度低于
  *   此值的行被丢弃（PaddleOCR 的 `drop_score`）。
+ * @param xnnpackDetection for the on-device benchmark only: run the detection model with ONNX
+ *   Runtime's XNNPACK execution provider ([threads] XNNPACK threads, one ONNX Runtime thread). It
+ *   was slower than the CPU provider, and the recognition model crashes the process (SIGSEGV) under
+ *   XNNPACK in ONNX Runtime 1.32.0, so it is never used for recognition; see
+ *   docs/architecture.md. / 仅用于设备基准测试：用 ONNX Runtime 的 XNNPACK 执行提供程序运行检测
+ *   模型（[threads] 个 XNNPACK 线程，1 个 ONNX Runtime 线程）。它比 CPU 提供程序慢，且在 ONNX
+ *   Runtime 1.32.0 中识别模型在 XNNPACK 下会使进程崩溃（SIGSEGV），因此从不用于识别；见
+ *   docs/architecture.md。
  */
 internal class PpOcrPipeline(
     detModel: ByteArray,
@@ -40,6 +50,7 @@ internal class PpOcrPipeline(
     dictionary: List<String>,
     threads: Int,
     private val dropScore: Float,
+    xnnpackDetection: Boolean = false,
 ) : AutoCloseable {
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment().also { disableTelemetry(it) }
     private val detSession: OrtSession
@@ -55,18 +66,48 @@ internal class PpOcrPipeline(
     var lastTimings: OcrStageTimings = OcrStageTimings(0, 0, 0)
         private set
 
+    /**
+     * Recogniser work of the current [run]: batches and total padded width.
+     *
+     * 当前 [run] 中识别器的工作量：批次数和填充后的总宽度。
+     */
+    private var recBatches = 0
+    private var recInputWidth = 0
+
+    /**
+     * Of the last [run]'s recognition time: nanoseconds in `OrtSession.run` and in copying and
+     * decoding the output. For the on-device benchmark.
+     *
+     * 上一次 [run] 的识别耗时中，花在 `OrtSession.run` 上的纳秒数，以及花在复制和解码输出上的纳秒数。
+     * 供设备基准测试使用。
+     */
+    var lastRecInferenceNanos = 0L
+        private set
+    var lastRecDecodeNanos = 0L
+        private set
+
     init {
-        val options = sessionOptions(threads)
+        val cpu = cpuOptions(threads)
+        detSession = createSession(detModel, if (xnnpackDetection) xnnpackOptions(threads) else cpu)
         try {
-            detSession = env.createSession(detModel, options)
-            try {
-                recSession = env.createSession(recModel, options)
-            } catch (e: Exception) {
-                detSession.close()
-                throw e
-            }
+            recSession = createSession(recModel, cpu)
+        } catch (e: Exception) {
+            detSession.close()
+            throw e
+        }
+    }
+
+    /**
+     * Creates a session with new [options], which are closed again.
+     *
+     * 用新建的 [options] 创建会话，之后关闭这些选项。
+     */
+    private fun createSession(model: ByteArray, options: () -> OrtSession.SessionOptions): OrtSession {
+        val opts = options()
+        try {
+            return env.createSession(model, opts)
         } finally {
-            options.close()
+            opts.close()
         }
     }
 
@@ -89,6 +130,11 @@ internal class PpOcrPipeline(
         }
         val crops = ArrayList<Mat>(boxes.size)
         var t2 = 0L
+        var recognized = 0
+        recBatches = 0
+        recInputWidth = 0
+        lastRecInferenceNanos = 0
+        lastRecDecodeNanos = 0
         try {
             boxes.mapTo(crops) { ImageSteps.rotateCrop(bgr, it) ?: Mat() }
             t2 = System.nanoTime()
@@ -106,6 +152,7 @@ internal class PpOcrPipeline(
                     ),
                 )
             }
+            recognized = lines.size
             return lines
         } finally {
             crops.forEach { it.release() }
@@ -115,6 +162,10 @@ internal class PpOcrPipeline(
                 detMillis = (t1 - t0) / 1_000_000,
                 postprocessMillis = (t2 - t1) / 1_000_000,
                 recMillis = (t3 - t2) / 1_000_000,
+                detectedLines = boxes.size,
+                recognizedLines = recognized,
+                recBatches = recBatches,
+                recInputWidth = recInputWidth,
             )
         }
     }
@@ -126,7 +177,7 @@ internal class PpOcrPipeline(
      */
     private fun detect(bgr: Mat): Mat {
         val (input, h, w) = ImageSteps.detInput(bgr, DET_LIMIT_SIDE_LEN, DET_LIMIT_TYPE)
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, h.toLong(), w.toLong())).use { tensor ->
+        OnnxTensor.createTensor(env, paddedDirect(input), longArrayOf(1, 3, h.toLong(), w.toLong())).use { tensor ->
             detSession.run(mapOf(detSession.inputNames.first() to tensor)).use { result ->
                 val output = result.get(0) as OnnxTensor
                 val shape = output.info.shape
@@ -186,14 +237,19 @@ internal class PpOcrPipeline(
             val batch = order.subList(start, minOf(start + REC_BATCH_SIZE, order.size))
             val (batchWidth, widths) = Geometry.recBatchWidths(batch.map { crops[it].cols() to crops[it].rows() })
             val height = Geometry.REC_HEIGHT
+            recBatches++
+            recInputWidth += batchWidth * batch.size
             val itemSize = 3 * height * batchWidth
             val input = FloatArray(batch.size * itemSize)
             batch.forEachIndexed { i, index ->
                 ImageSteps.recInput(crops[index], widths[i], batchWidth, input, i * itemSize)
             }
             val shape = longArrayOf(batch.size.toLong(), 3, height.toLong(), batchWidth.toLong())
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(input), shape).use { tensor ->
+            OnnxTensor.createTensor(env, paddedDirect(input), shape).use { tensor ->
+                val inferenceStart = System.nanoTime()
                 recSession.run(mapOf(recSession.inputNames.first() to tensor)).use { result ->
+                    val decodeStart = System.nanoTime()
+                    lastRecInferenceNanos += decodeStart - inferenceStart
                     val output = result.get(0) as OnnxTensor
                     val outShape = output.info.shape
                     check(outShape.size == 3 && outShape[0] == batch.size.toLong() && outShape[2] == decoder.classCount.toLong()) {
@@ -201,15 +257,36 @@ internal class PpOcrPipeline(
                             "dictionary gives ${decoder.classCount} classes"
                     }
                     val steps = outShape[1].toInt()
-                    val values = FloatArray(batch.size * steps * decoder.classCount)
-                    output.floatBuffer.get(values)
+                    val (values, base) = floatsOf(output, batch.size * steps * decoder.classCount)
                     batch.forEachIndexed { i, index ->
-                        results[index] = decoder.decode(values, steps, i * steps * decoder.classCount)
+                        results[index] = decoder.decode(values, steps, base + i * steps * decoder.classCount)
                     }
+                    lastRecDecodeNanos += System.nanoTime() - decodeStart
                 }
             }
         }
         return results
+    }
+
+    /**
+     * The first [count] floats of [tensor] as an array and the offset where they start.
+     * `OnnxTensor.getFloatBuffer` already returns a copy; when that copy is backed by an array (as
+     * in ONNX Runtime 1.32.0) it is used directly instead of being copied a second time. The
+     * recognition output is batch × steps × 18 385 classes, about 15 million floats for a full
+     * batch, so the second copy cost a large share of the recognition time on a phone.
+     *
+     * [tensor] 的前 [count] 个 float 组成的数组，以及它们的起始偏移。`OnnxTensor.getFloatBuffer`
+     * 已经返回一份副本；当该副本由数组支撑时（ONNX Runtime 1.32.0 即如此），直接使用它，而不再复制
+     * 第二次。识别输出为 批次 × 时间步 × 18 385 类，满批时约 1500 万个 float，因此第二次复制在手机上
+     * 占识别耗时的很大一部分。
+     */
+    private fun floatsOf(tensor: OnnxTensor, count: Int): Pair<FloatArray, Int> {
+        val buffer = tensor.floatBuffer
+        check(buffer.remaining() >= count) { "tensor has ${buffer.remaining()} floats, expected $count" }
+        if (buffer.hasArray()) return buffer.array() to buffer.arrayOffset() + buffer.position()
+        val values = FloatArray(count)
+        buffer.get(values)
+        return values to 0
     }
 
     override fun close() {
@@ -279,12 +356,69 @@ internal class PpOcrPipeline(
             }
         }
 
-        private fun sessionOptions(threads: Int): OrtSession.SessionOptions =
+        /**
+         * Extra floats after each input tensor: XNNPACK (used for detection in the benchmark only)
+         * may read up to `XNN_EXTRA_BYTES` (16) bytes past the end of an input, and ONNX Runtime
+         * uses a direct buffer in place.
+         *
+         * 每个输入张量之后额外的 float 数：XNNPACK（仅在基准测试中用于检测）可能读取输入末尾之后至多
+         * `XNN_EXTRA_BYTES`（16）字节，而 ONNX Runtime 会原地使用 direct buffer。
+         */
+        private const val INPUT_PADDING_FLOATS = 16
+
+        /**
+         * [values] in a new native-order direct buffer with [INPUT_PADDING_FLOATS] zeros after
+         * them; position 0, limit `values.size`, so the tensor covers exactly [values]. ONNX
+         * Runtime uses such a buffer without copying it (a heap buffer is copied into a direct
+         * one first).
+         *
+         * 把 [values] 放入新的本机字节序 direct buffer，其后有 [INPUT_PADDING_FLOATS] 个零；
+         * position 为 0，limit 为 `values.size`，因此张量恰好覆盖 [values]。ONNX Runtime 直接使用
+         * 这种 buffer 而不复制（heap buffer 会先被复制到 direct buffer 中）。
+         */
+        private fun paddedDirect(values: FloatArray): FloatBuffer {
+            val buffer = ByteBuffer.allocateDirect((values.size + INPUT_PADDING_FLOATS) * Float.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+            buffer.put(values)
+            buffer.rewind()
+            buffer.limit(values.size)
+            return buffer
+        }
+
+        private fun cpuOptions(threads: Int): () -> OrtSession.SessionOptions = {
             OrtSession.SessionOptions().apply {
                 setIntraOpNumThreads(threads)
                 setInterOpNumThreads(1)
                 setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             }
+        }
+
+        /**
+         * XNNPACK as recommended by ONNX Runtime's XNNPACK execution provider documentation
+         * (onnxruntime.ai/docs/execution-providers/Xnnpack-ExecutionProvider.html): XNNPACK gets
+         * its own pool of [threads] (`intra_op_num_threads`), ONNX Runtime's pool has one thread
+         * and does not spin (`session.intra_op.allow_spinning` = 0). Benchmark only.
+         *
+         * 按 ONNX Runtime XNNPACK 执行提供程序文档的建议配置 XNNPACK：XNNPACK 使用自己的 [threads] 个
+         * 线程（`intra_op_num_threads`），ONNX Runtime 自身的线程池只有 1 个线程且不自旋
+         * （`session.intra_op.allow_spinning` = 0）。仅用于基准测试。
+         */
+        private fun xnnpackOptions(threads: Int): () -> OrtSession.SessionOptions = {
+            val options = OrtSession.SessionOptions()
+            try {
+                options.addConfigEntry("session.intra_op.allow_spinning", "0")
+                options.addXnnpack(mapOf("intra_op_num_threads" to threads.toString()))
+                options.setIntraOpNumThreads(1)
+                options.setInterOpNumThreads(1)
+                options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
+                options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                options
+            } catch (e: Exception) {
+                options.close()
+                throw e
+            }
+        }
     }
 }

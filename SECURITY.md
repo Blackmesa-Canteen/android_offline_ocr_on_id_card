@@ -23,7 +23,8 @@ a one-person project, so there is no fixed response time.
 ## Threat model
 
 The main risk is personal data leaving the phone's memory. The app has no `INTERNET` or storage
-permission, writes and logs nothing it reads, disables backup, sets `FLAG_SECURE` on every
+permission, writes and logs nothing it reads (the only thing it stores is one UI setting, whether
+"Debug info" is on), disables backup, sets `FLAG_SECURE` on every
 screen, and clears the result when it leaves the foreground. Models are checked by SHA-256 at
 build time. Details: [docs/architecture.md](docs/architecture.md).
 

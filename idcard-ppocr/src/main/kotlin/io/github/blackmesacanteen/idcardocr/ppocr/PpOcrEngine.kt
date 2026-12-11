@@ -10,8 +10,8 @@ import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
 
 /**
- * An [OcrEngine] that runs PP-OCRv5 mobile text detection and recognition with ONNX Runtime on
- * the CPU, following PaddleOCR v3.8.0's inference pipeline (`tools/infer/predict_system.py`)
+ * An [OcrEngine] that runs PP-OCRv5 mobile text detection and recognition with ONNX Runtime's CPU
+ * execution provider (XNNPACK was measured and is not used, see docs/architecture.md), following PaddleOCR v3.8.0's inference pipeline (`tools/infer/predict_system.py`)
  * step by step; see docs/architecture.md for the parameters and the few deviations. The models
  * and the dictionary are read from this library's assets (`ppocr/`), which the build downloads
  * and checks by SHA-256.
@@ -21,7 +21,8 @@ import org.opencv.imgproc.Imgproc
  * main thread. [recognize] reads the bitmap only during the call. Nothing is logged, stored or
  * sent; the image and the text live only in memory during the call.
  *
- * 一个 [OcrEngine]：在 CPU 上用 ONNX Runtime 运行 PP-OCRv5 mobile 文字检测与识别，逐步遵循
+ * 一个 [OcrEngine]：用 ONNX Runtime 的 CPU 执行提供程序运行 PP-OCRv5 mobile 文字检测与识别（已测量
+ * 过 XNNPACK，不使用，见 docs/architecture.md），逐步遵循
  * PaddleOCR v3.8.0 的推理流程（`tools/infer/predict_system.py`）；参数和少数差异见
  * docs/architecture.md。模型和字典从本库的 assets（`ppocr/`）读取，构建时下载并按 SHA-256 校验。
  *

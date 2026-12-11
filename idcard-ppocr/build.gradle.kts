@@ -252,6 +252,13 @@ androidComponents {
         // Wires the task into every consumer of the assets (merge, package, lint, unit tests).
         // 把该任务接入所有使用 assets 的任务（合并、打包、lint、单元测试）。
         variant.sources.assets?.addGeneratedSourceDirectory(fetchOcrModels, FetchOcrModels::outputDir)
+        // The demo card (the single ID card image allowed in the repository, see
+        // testdata/demo-card/README.md) as androidTest assets under demo-card/, read in place.
+        // 演示证件（仓库中唯一允许的身份证图片，见 testdata/demo-card/README.md）作为 androidTest
+        // 的 assets 放在 demo-card/ 下，直接从原位置读取。
+        variant.androidTest?.sources?.assets?.addStaticSourceDirectory(
+            rootProject.layout.projectDirectory.dir("testdata").asFile.absolutePath,
+        )
     }
 }
 
