@@ -1,5 +1,7 @@
 # Contributing
 
+English | [简体中文](CONTRIBUTING.zh-CN.md)
+
 Thanks for your interest. This is a small proof of concept maintained by one person, so please
 open an issue before a large change.
 

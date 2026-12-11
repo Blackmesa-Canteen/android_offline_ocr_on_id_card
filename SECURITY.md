@@ -1,5 +1,7 @@
 # Security policy
 
+English | [简体中文](SECURITY.zh-CN.md)
+
 ## Reporting a vulnerability
 
 Report vulnerabilities privately through GitHub's private vulnerability reporting: open the

@@ -1,32 +1,36 @@
-name: Feature request
-description: Suggest an improvement
+name: Feature request / 功能建议
+description: Suggest an improvement / 提出改进建议
 title: "[Feature] "
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        Never attach an image of an ID card (real, specimen or generated) or real personal data.
-        Describe layouts and examples in words, with made-up text.
+        > [!CAUTION]
+        > **Never attach an image of an ID card** (real, specimen or generated) or real personal data.
+        > Describe layouts and examples in words, with made-up text.
+        >
+        > **绝不要附上身份证图片**（真实、样本或生成的都不行），也不要包含真实的个人数据。
+        > 请用文字描述版式和示例，并使用编造的文字。
   - type: textarea
     id: problem
     attributes:
-      label: Problem or use case
-      description: What are you trying to do that you cannot do today?
+      label: Problem or use case / 问题或使用场景
+      description: What are you trying to do that you cannot do today? / 你想做什么，而现在做不到？
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed solution
-      description: Describe how you would like it to work.
+      label: Proposed solution / 建议的方案
+      description: Describe how you would like it to work. / 描述你希望它怎样工作。
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
+      label: Alternatives considered / 考虑过的其他方案
   - type: textarea
     id: context
     attributes:
-      label: Additional context
+      label: Additional context / 其他补充信息

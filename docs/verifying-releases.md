@@ -1,5 +1,7 @@
 # Verifying a release
 
+English | [简体中文](verifying-releases.zh-CN.md)
+
 The app handles identity documents, so a tampered APK could send what it reads anywhere. Check
 the APK on a computer before you install it. The commands below use version 1.0.0; replace it
 with the release you downloaded.

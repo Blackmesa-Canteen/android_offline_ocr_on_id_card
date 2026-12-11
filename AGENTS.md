@@ -64,6 +64,10 @@ only be checked by the maintainer: say so instead of claiming it.
 - A change to `release.yml`: `docs/verifying-releases.md` and section 6.
 - A change to what Dependabot proposes or auto-merges: `.github/dependabot.yml`,
   `.github/workflows/dependabot-auto-merge.yml` and section 5, together.
+- A change to a document that has a `*.zh-CN.md` counterpart: update both in the same pull
+  request (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
+  `docs/verifying-releases.md`). The issue and pull request templates in `.github/` are
+  bilingual inline; keep both languages in step there too.
 
 ## 4. Where things are
 

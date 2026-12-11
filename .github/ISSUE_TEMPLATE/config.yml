@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Report a security or privacy vulnerability (private)
+  - name: Report a security or privacy vulnerability (private) / 私下报告安全或隐私漏洞
     url: https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/security/advisories/new
-    about: Do not open a public issue for security or privacy problems. Use private vulnerability reporting; see SECURITY.md.
+    about: >-
+      Do not open a public issue for security or privacy problems. Use private vulnerability
+      reporting; see SECURITY.md.
+      / 安全或隐私问题请不要开公开 issue，请使用私密漏洞报告，见 SECURITY.zh-CN.md。

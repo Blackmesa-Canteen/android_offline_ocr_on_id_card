@@ -24,13 +24,13 @@
 
 > **状态：** 1.0 版正在重写，还没有发布。旧的 0.x 版（基于 Paddle-Lite 的演示）会把相机画面
 > 保存到公共存储，它的发布包已经撤下。如果你装过旧版，请看
-> [SECURITY.md](SECURITY.md#legacy-versions-0x)（英文）。
+> [SECURITY.zh-CN.md](SECURITY.zh-CN.md#legacy-versions-0x)。
 
 ## 安装
 
 需要 Android 8.0 或更高版本、64 位 ARM 手机（`arm64-v8a`）。1.0 发布后，从
 [Releases 页面](https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/releases)
-下载 APK，安装前请先校验：[docs/verifying-releases.md](docs/verifying-releases.md)（英文）。
+下载 APK，安装前请先校验：[docs/verifying-releases.zh-CN.md](docs/verifying-releases.zh-CN.md)。
 
 ## 构建
 
@@ -50,7 +50,7 @@ cd android_offline_ocr_on_id_card
 app 只申请相机权限。没有网络访问，没有统计分析，没有崩溃上报，也关闭了 Android 备份。
 所有界面都开启了 `FLAG_SECURE`，截图和最近任务缩略图里都看不到证件；身份证号默认打码显示；
 点"重新扫描"或者离开 app，识别结果就会清空。威胁模型和漏洞报告方式见
-[SECURITY.md](SECURITY.md)（英文）。
+[SECURITY.zh-CN.md](SECURITY.zh-CN.md)。
 
 ## 法律与用途说明
 
@@ -66,7 +66,7 @@ app 本身不使用任何大模型或生成式 AI（见上文）。
 
 ## 参与贡献与许可证
 
-请看 [CONTRIBUTING.md](CONTRIBUTING.md)，AI 代理请看 [AGENTS.md](AGENTS.md)（均为英文）。
+请看 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)，AI 代理请看 [AGENTS.md](AGENTS.md)（英文）。
 **请不要在 issue 或 pull request 里附上任何身份证图片，也不要贴身份证号。**
 许可证：[MIT](LICENSE)。第三方组件和模型：[docs/third-party-notices.md](docs/third-party-notices.md)。
 变更记录：[CHANGELOG.md](CHANGELOG.md)。
