@@ -7,13 +7,13 @@ android {
     namespace = "io.github.blackmesacanteen.idcardocr"
     // 36, not 37: the build container ships platform 36 only. Raise both together.
     compileSdk {
-        version = release(36)
+        version = release(37)
     }
 
     defaultConfig {
         applicationId = "io.github.blackmesacanteen.idcardocr"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
 
         // Version from gradle.properties (can be overridden by CI)
         versionCode = project.findProperty("VERSION_CODE")?.toString()?.toIntOrNull() ?: 1

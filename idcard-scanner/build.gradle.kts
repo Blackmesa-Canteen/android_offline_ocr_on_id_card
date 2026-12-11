@@ -12,7 +12,7 @@ android {
     namespace = "io.github.blackmesacanteen.idcardocr.scanner"
     // 36, not 37: the build container ships platform 36 only. Raise together with :app.
     compileSdk {
-        version = release(36)
+        version = release(37)
     }
 
     defaultConfig {
