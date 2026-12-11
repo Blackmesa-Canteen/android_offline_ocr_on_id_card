@@ -114,7 +114,12 @@ class DemoCardBenchmarkTest {
             if (!ok) throw AssertionError("$label: field $field differs from the ground truth")
         }
         check("name", card.name == truth.getString("name"))
-        check("gender", card.gender == Gender.fromPrinted(truth.getString("gender")))
+        val gender = when (truth.getString("gender")) {
+            "男" -> Gender.MALE
+            "女" -> Gender.FEMALE
+            else -> null
+        }
+        check("gender", card.gender == gender)
         check("ethnicity", card.ethnicity == truth.getString("ethnicity"))
         check("birth", card.birthDate == LocalDate.of(1140, 5, 28))
         check("address", card.address == truth.getString("address"))

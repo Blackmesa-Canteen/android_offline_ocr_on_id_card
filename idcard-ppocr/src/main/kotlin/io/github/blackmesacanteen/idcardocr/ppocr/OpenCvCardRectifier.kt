@@ -79,14 +79,16 @@ import org.opencv.imgproc.Imgproc
  * 约定：与 [CardRectifier] 相同。除参数外无状态；不持有原生资源。返回新的 bitmap，由调用方
  * （[io.github.blackmesacanteen.idcardocr.scanner.IdCardScanner]）拥有。只在内存中处理。
  *
- * @param outputWidth width of the upright card in pixels. / 摆正后卡片的宽度（像素）。
- * @param outputHeight height of the upright card in pixels. / 摆正后卡片的高度（像素）。
- * @param minAreaFraction the smallest card area accepted, as a fraction of the frame. / 可接受的
- *   最小卡片面积，占画面的比例。
- * @param minAspect the smallest accepted long side over short side. / 可接受的长边与短边之比的
- *   最小值。
- * @param maxAspect the largest accepted long side over short side. / 可接受的长边与短边之比的
- *   最大值。
+ * @param outputWidth width of the upright card in pixels; default 856. / 摆正后卡片的宽度（像素）；
+ *   默认 856。
+ * @param outputHeight height of the upright card in pixels; default 540. / 摆正后卡片的高度
+ *   （像素）；默认 540。
+ * @param minAreaFraction the smallest card area accepted, as a fraction of the frame; default
+ *   0.05. / 可接受的最小卡片面积，占画面的比例；默认 0.05。
+ * @param minAspect the smallest accepted long side over short side; default 1.25. / 可接受的长边
+ *   与短边之比的最小值；默认 1.25。
+ * @param maxAspect the largest accepted long side over short side; default 2.0. / 可接受的长边
+ *   与短边之比的最大值；默认 2.0。
  * @throws IllegalArgumentException if a parameter is out of range. / 参数超出范围时抛出。
  * @throws IllegalStateException if OpenCV's native library cannot be loaded. / 无法加载 OpenCV
  *   原生库时抛出。
@@ -142,24 +144,26 @@ public class OpenCvCardRectifier(
     }
 
     /**
-     * Defaults.
+     * Defaults. Internal: a public `const val` would be copied into the caller's bytecode, so a
+     * later change of a default would not reach code compiled against this version.
      *
-     * 默认值。
+     * 默认值。设为 internal：公开的 `const val` 会被复制进调用方的字节码，以后修改默认值时，按本
+     * 版本编译的代码将得不到新值。
      */
-    public companion object {
+    internal companion object {
         /**
          * 10 px per millimetre of an ID-1 card (85.6 mm).
          *
          * ID-1 卡片每毫米 10 px（85.6 mm）。
          */
-        public const val DEFAULT_OUTPUT_WIDTH: Int = 856
+        internal const val DEFAULT_OUTPUT_WIDTH: Int = 856
 
         /**
          * 10 px per millimetre of an ID-1 card (54 mm).
          *
          * ID-1 卡片每毫米 10 px（54 mm）。
          */
-        public const val DEFAULT_OUTPUT_HEIGHT: Int = 540
+        internal const val DEFAULT_OUTPUT_HEIGHT: Int = 540
 
         /**
          * The card must cover at least 5 % of the frame (local evaluation, `tools/eval`, limited
@@ -168,7 +172,7 @@ public class OpenCvCardRectifier(
          * 卡片至少要覆盖画面的 5%（本地评估，`tools/eval`，证据有限；保留较小或较远的卡片，再由质量门
          * 判断）。
          */
-        public const val DEFAULT_MIN_AREA_FRACTION: Double = 0.05
+        internal const val DEFAULT_MIN_AREA_FRACTION: Double = 0.05
 
         /**
          * Smallest long side over short side; ID-1 is about 1.59 and perspective changes the
@@ -177,14 +181,14 @@ public class OpenCvCardRectifier(
          * 长边与短边之比的最小值；ID-1 约为 1.59，透视会改变该比值（本地评估，`tools/eval`，证据
          * 有限）。
          */
-        public const val DEFAULT_MIN_ASPECT: Double = 1.25
+        internal const val DEFAULT_MIN_ASPECT: Double = 1.25
 
         /**
          * Largest long side over short side (local evaluation, `tools/eval`, limited evidence).
          *
          * 长边与短边之比的最大值（本地评估，`tools/eval`，证据有限）。
          */
-        public const val DEFAULT_MAX_ASPECT: Double = 2.0
+        internal const val DEFAULT_MAX_ASPECT: Double = 2.0
 
         /**
          * Edges are searched on a copy whose longer side is at most this.

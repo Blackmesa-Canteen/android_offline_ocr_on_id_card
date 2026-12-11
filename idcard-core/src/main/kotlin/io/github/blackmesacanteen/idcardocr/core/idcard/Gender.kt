@@ -21,17 +21,17 @@ public enum class Gender {
     FEMALE;
 
     /**
-     * Parsing helpers.
+     * Parsing helpers, used by [IdCardFrontParser].
      *
-     * 解析辅助函数。
+     * 解析辅助函数，供 [IdCardFrontParser] 使用。
      */
-    public companion object {
+    internal companion object {
         /**
          * The value printed on the card: exactly "男" or "女", nothing guessed.
          *
          * 卡面印制的值：必须恰好是 "男" 或 "女"，不做任何猜测。
          */
-        public fun fromPrinted(text: String): Gender? = when (text) {
+        fun fromPrinted(text: String): Gender? = when (text) {
             "男" -> MALE
             "女" -> FEMALE
             else -> null

@@ -11,20 +11,42 @@ import kotlin.math.sqrt
  *
  * 不可变，可安全地在线程间共享。
  */
-public data class Point(
+public class Point(
     /**
      * Horizontal position in pixels.
      *
      * 水平位置，单位为像素。
      */
-    val x: Float,
+    public val x: Float,
     /**
      * Vertical position in pixels, growing downwards.
      *
      * 垂直位置，单位为像素，向下增大。
      */
-    val y: Float,
-)
+    public val y: Float,
+) {
+    /**
+     * Equal when [x] and [y] are equal (compared like [Float.equals]).
+     *
+     * [x] 和 [y] 都相等时即相等（按 [Float.equals] 的方式比较）。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is Point && x.equals(other.x) && y.equals(other.y)
+
+    /**
+     * Hash of [x] and [y].
+     *
+     * [x] 与 [y] 的哈希值。
+     */
+    override fun hashCode(): Int = 31 * x.hashCode() + y.hashCode()
+
+    /**
+     * For example `Point(x=1.0, y=2.0)`.
+     *
+     * 例如 `Point(x=1.0, y=2.0)`。
+     */
+    override fun toString(): String = "Point(x=$x, y=$y)"
+}
 
 /**
  * A quadrilateral in image coordinates, given as four corners clockwise from the top-left one.
@@ -37,74 +59,104 @@ public data class Point(
  *
  * 纯 Kotlin 实现，因此版面代码无需 Android 即可进行单元测试。不可变，可安全地在线程间共享。
  */
-public data class Quad(
+public class Quad(
     /**
      * The top-left corner.
      *
      * 左上角。
      */
-    val topLeft: Point,
+    public val topLeft: Point,
     /**
      * The top-right corner.
      *
      * 右上角。
      */
-    val topRight: Point,
+    public val topRight: Point,
     /**
      * The bottom-right corner.
      *
      * 右下角。
      */
-    val bottomRight: Point,
+    public val bottomRight: Point,
     /**
      * The bottom-left corner.
      *
      * 左下角。
      */
-    val bottomLeft: Point,
+    public val bottomLeft: Point,
 ) {
     /**
      * The smallest x of the four corners.
      *
      * 四个角点中最小的 x。
      */
-    val minX: Float get() = minOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
+    public val minX: Float get() = minOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
 
     /**
      * The largest x of the four corners.
      *
      * 四个角点中最大的 x。
      */
-    val maxX: Float get() = maxOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
+    public val maxX: Float get() = maxOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
 
     /**
      * The smallest y of the four corners.
      *
      * 四个角点中最小的 y。
      */
-    val minY: Float get() = minOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
+    public val minY: Float get() = minOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
 
     /**
      * The largest y of the four corners.
      *
      * 四个角点中最大的 y。
      */
-    val maxY: Float get() = maxOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
+    public val maxY: Float get() = maxOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
 
     /**
      * The mean y of the four corners.
      *
      * 四个角点 y 的平均值。
      */
-    val centerY: Float get() = (topLeft.y + topRight.y + bottomRight.y + bottomLeft.y) / 4f
+    public val centerY: Float get() = (topLeft.y + topRight.y + bottomRight.y + bottomLeft.y) / 4f
 
     /**
      * Mean length of the left and right edges: the text height for a roughly upright box.
      *
      * 左右两条边的平均长度：对于大致竖直的框，即为文字高度。
      */
-    val height: Float
+    public val height: Float
         get() = (distance(topLeft, bottomLeft) + distance(topRight, bottomRight)) / 2f
+
+    /**
+     * Equal when all four corners are equal.
+     *
+     * 四个角点都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is Quad && topLeft == other.topLeft && topRight == other.topRight &&
+            bottomRight == other.bottomRight && bottomLeft == other.bottomLeft
+
+    /**
+     * Hash of the four corners.
+     *
+     * 四个角点的哈希值。
+     */
+    override fun hashCode(): Int {
+        var result = topLeft.hashCode()
+        result = 31 * result + topRight.hashCode()
+        result = 31 * result + bottomRight.hashCode()
+        result = 31 * result + bottomLeft.hashCode()
+        return result
+    }
+
+    /**
+     * The four corners, clockwise from the top-left one.
+     *
+     * 四个角点，从左上角起顺时针排列。
+     */
+    override fun toString(): String =
+        "Quad(topLeft=$topLeft, topRight=$topRight, bottomRight=$bottomRight, bottomLeft=$bottomLeft)"
 
     /**
      * Factory functions.

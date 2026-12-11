@@ -55,34 +55,64 @@ public enum class CardField {
  *
  * 最近若干帧达成一致的字段。不可变；[toString] 经由 [IdCardFront.toString] 打码。
  */
-public data class VoteResult(
+public class VoteResult(
     /**
      * The stable value of each field (null where no value is stable yet), and the warnings that
      * are themselves stable.
      *
      * 每个字段的稳定值（尚无稳定值时为 null），以及本身已稳定的警告。
      */
-    val card: IdCardFront,
+    public val card: IdCardFront,
     /**
      * The fields that have a stable value.
      *
      * 已有稳定值的字段。
      */
-    val stableFields: Set<CardField>,
+    public val stableFields: Set<CardField>,
     /**
      * True once [REQUIRED_FIELDS] are all stable and the ID number is an 18-character,
      * checksum-validated one.
      *
      * 当 [REQUIRED_FIELDS] 全部稳定且身份号码为通过校验位验证的 18 位号码时为 true。
      */
-    val isComplete: Boolean,
+    public val isComplete: Boolean,
     /**
      * The best value of every field so far, stable or not, for showing progress while scanning.
      *
      * 目前每个字段的最佳值（无论是否稳定），用于在扫描过程中显示进度。
      */
-    val partial: PartialResult = PartialResult(card, emptyMap()),
+    public val partial: PartialResult = PartialResult(card, emptyMap()),
 ) {
+    /**
+     * Equal when all properties are equal.
+     *
+     * 所有属性都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is VoteResult && card == other.card && stableFields == other.stableFields &&
+            isComplete == other.isComplete && partial == other.partial
+
+    /**
+     * Hash of all properties.
+     *
+     * 所有属性的哈希值。
+     */
+    override fun hashCode(): Int {
+        var result = card.hashCode()
+        result = 31 * result + stableFields.hashCode()
+        result = 31 * result + isComplete.hashCode()
+        result = 31 * result + partial.hashCode()
+        return result
+    }
+
+    /**
+     * Masked through [IdCardFront.toString] and [PartialResult.toString].
+     *
+     * 经由 [IdCardFront.toString] 和 [PartialResult.toString] 脱敏。
+     */
+    override fun toString(): String =
+        "VoteResult(card=$card, stableFields=$stableFields, isComplete=$isComplete, partial=$partial)"
+
     /**
      * Constants.
      *
@@ -112,10 +142,32 @@ public data class VoteResult(
  *   稳定，即完整结果会采用的值（性别和出生日期取自已稳定的身份号码时也算）。对身份号码而言，
  *   [PartialResult.card] 中的 [IdCardFront.invalidIdNumber] 从不算稳定。
  */
-public data class FieldVote(
-    val share: Double,
-    val isStable: Boolean,
-)
+public class FieldVote(
+    public val share: Double,
+    public val isStable: Boolean,
+) {
+    /**
+     * Equal when [share] (compared like [Double.equals]) and [isStable] are equal.
+     *
+     * [share]（按 [Double.equals] 的方式比较）和 [isStable] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is FieldVote && share.equals(other.share) && isStable == other.isStable
+
+    /**
+     * Hash of [share] and [isStable].
+     *
+     * [share] 与 [isStable] 的哈希值。
+     */
+    override fun hashCode(): Int = 31 * share.hashCode() + isStable.hashCode()
+
+    /**
+     * For example `FieldVote(share=0.6, isStable=false)`.
+     *
+     * 例如 `FieldVote(share=0.6, isStable=false)`。
+     */
+    override fun toString(): String = "FieldVote(share=$share, isStable=$isStable)"
+}
 
 /**
  * The leading value of every field over the vote window, for live feedback while scanning: the
@@ -133,10 +185,32 @@ public data class FieldVote(
  * @property votes for each field that has a value in [card], how it was voted. / [card] 中有值的
  *   每个字段的投票情况。
  */
-public data class PartialResult(
-    val card: IdCardFront,
-    val votes: Map<CardField, FieldVote>,
-)
+public class PartialResult(
+    public val card: IdCardFront,
+    public val votes: Map<CardField, FieldVote>,
+) {
+    /**
+     * Equal when [card] and [votes] are equal.
+     *
+     * [card] 和 [votes] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is PartialResult && card == other.card && votes == other.votes
+
+    /**
+     * Hash of [card] and [votes].
+     *
+     * [card] 与 [votes] 的哈希值。
+     */
+    override fun hashCode(): Int = 31 * card.hashCode() + votes.hashCode()
+
+    /**
+     * Masked through [IdCardFront.toString].
+     *
+     * 经由 [IdCardFront.toString] 脱敏。
+     */
+    override fun toString(): String = "PartialResult(card=$card, votes=$votes)"
+}
 
 /**
  * Accumulates the parse results of consecutive frames and decides which field values are stable.

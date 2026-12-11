@@ -24,7 +24,29 @@ public sealed interface ScanProgress {
      *
      * @property hint what the user should change. / 用户应做的调整。
      */
-    public data class Rejected(val hint: FrameHint) : ScanProgress
+    public class Rejected(public val hint: FrameHint) : ScanProgress {
+        /**
+         * Equal when all properties are equal.
+         *
+         * 所有属性都相等时即相等。
+         */
+        override fun equals(other: Any?): Boolean =
+            other is Rejected && hint == other.hint
+
+        /**
+         * Hash of all properties.
+         *
+         * 所有属性的哈希值。
+         */
+        override fun hashCode(): Int = hint.hashCode()
+
+        /**
+         * For example `Rejected(hint=GLARE)`.
+         *
+         * 例如 `Rejected(hint=GLARE)`。
+         */
+        override fun toString(): String = "Rejected(hint=$hint)"
+    }
 
     /**
      * The frame was read and voted on, but the side being read is not complete yet.
@@ -42,15 +64,52 @@ public sealed interface ScanProgress {
      *   was seen. / 目前每个背面字段领先的值；尚未看到背面时为 null。
      * @property completed the sides already complete in this scan. / 本次扫描中已完成的面。
      */
-    public data class InProgress(
-        val side: CardSide,
-        val stableFields: Set<CardField>,
-        val required: Set<CardField>,
-        val partial: PartialResult,
-        val backStableFields: Set<BackField> = emptySet(),
-        val backPartial: BackPartialResult? = null,
-        val completed: ScanResult = ScanResult(),
-    ) : ScanProgress
+    public class InProgress(
+        public val side: CardSide,
+        public val stableFields: Set<CardField>,
+        public val required: Set<CardField>,
+        public val partial: PartialResult,
+        public val backStableFields: Set<BackField> = emptySet(),
+        public val backPartial: BackPartialResult? = null,
+        public val completed: ScanResult = ScanResult(),
+    ) : ScanProgress {
+        /**
+         * Equal when all properties are equal.
+         *
+         * 所有属性都相等时即相等。
+         */
+        override fun equals(other: Any?): Boolean =
+            other is InProgress && side == other.side && stableFields == other.stableFields &&
+                required == other.required && partial == other.partial &&
+                backStableFields == other.backStableFields && backPartial == other.backPartial &&
+                completed == other.completed
+
+        /**
+         * Hash of all properties.
+         *
+         * 所有属性的哈希值。
+         */
+        override fun hashCode(): Int {
+            var result = side.hashCode()
+            result = 31 * result + stableFields.hashCode()
+            result = 31 * result + required.hashCode()
+            result = 31 * result + partial.hashCode()
+            result = 31 * result + backStableFields.hashCode()
+            result = 31 * result + (backPartial?.hashCode() ?: 0)
+            result = 31 * result + completed.hashCode()
+            return result
+        }
+
+        /**
+         * Masked: personal data is shown only through masked `toString` implementations.
+         *
+         * 已脱敏：个人数据只通过已脱敏的 `toString` 显示。
+         */
+        override fun toString(): String =
+            "InProgress(side=$side, stableFields=$stableFields, required=$required, " +
+                "partial=$partial, backStableFields=$backStableFields, backPartial=$backPartial, " +
+                "completed=$completed)"
+    }
 
     /**
      * One side is complete and the scan mode needs the other: the user should turn the card over.
@@ -63,11 +122,40 @@ public sealed interface ScanProgress {
      * @property completed the sides complete so far; personal data that must stay in memory. /
      *   目前已完成的面；属于个人数据，只能保存在内存中。
      */
-    public data class SideComplete(
-        val side: CardSide,
-        val next: CardSide,
-        val completed: ScanResult,
-    ) : ScanProgress
+    public class SideComplete(
+        public val side: CardSide,
+        public val next: CardSide,
+        public val completed: ScanResult,
+    ) : ScanProgress {
+        /**
+         * Equal when all properties are equal.
+         *
+         * 所有属性都相等时即相等。
+         */
+        override fun equals(other: Any?): Boolean =
+            other is SideComplete && side == other.side && next == other.next &&
+                completed == other.completed
+
+        /**
+         * Hash of all properties.
+         *
+         * 所有属性的哈希值。
+         */
+        override fun hashCode(): Int {
+            var result = side.hashCode()
+            result = 31 * result + next.hashCode()
+            result = 31 * result + completed.hashCode()
+            return result
+        }
+
+        /**
+         * Masked: personal data is shown only through masked `toString` implementations.
+         *
+         * 已脱敏：个人数据只通过已脱敏的 `toString` 显示。
+         */
+        override fun toString(): String =
+            "SideComplete(side=$side, next=$next, completed=$completed)"
+    }
 
     /**
      * Every side the scan mode needs is complete. The scanner has already forgotten its frames, so
@@ -79,20 +167,42 @@ public sealed interface ScanProgress {
      * @property result the sides read; personal data that must stay in memory. / 读到的各面；属于
      *   个人数据，只能保存在内存中。
      */
-    public data class Complete(val result: ScanResult) : ScanProgress {
+    public class Complete(public val result: ScanResult) : ScanProgress {
         /**
          * The front, for [ScanMode.FRONT] and [ScanMode.BOTH] scans.
          *
          * 正面，用于 [ScanMode.FRONT] 和 [ScanMode.BOTH] 扫描。
          */
-        val card: IdCardFront? get() = result.front
+        public val card: IdCardFront? get() = result.front
 
         /**
          * The back, for [ScanMode.BACK] and [ScanMode.BOTH] scans.
          *
          * 背面，用于 [ScanMode.BACK] 和 [ScanMode.BOTH] 扫描。
          */
-        val back: IdCardBack? get() = result.back
+        public val back: IdCardBack? get() = result.back
+
+        /**
+         * Equal when all properties are equal.
+         *
+         * 所有属性都相等时即相等。
+         */
+        override fun equals(other: Any?): Boolean =
+            other is Complete && result == other.result
+
+        /**
+         * Hash of all properties.
+         *
+         * 所有属性的哈希值。
+         */
+        override fun hashCode(): Int = result.hashCode()
+
+        /**
+         * Masked: personal data is shown only through masked `toString` implementations.
+         *
+         * 已脱敏：个人数据只通过已脱敏的 `toString` 显示。
+         */
+        override fun toString(): String = "Complete(result=$result)"
     }
 
     /**
@@ -114,13 +224,49 @@ public sealed interface ScanProgress {
      * @property lastHint the hint of the last frame if it was rejected, otherwise
      *   [FrameHint.NONE]. / 若最后一帧被拒绝则为其提示，否则为 [FrameHint.NONE]。
      */
-    public data class TimedOut(
-        val side: CardSide,
-        val partial: PartialResult,
-        val missing: Set<CardField>,
-        val lastHint: FrameHint,
-        val backPartial: BackPartialResult? = null,
-        val missingBack: Set<BackField> = emptySet(),
-        val completed: ScanResult = ScanResult(),
-    ) : ScanProgress
+    public class TimedOut(
+        public val side: CardSide,
+        public val partial: PartialResult,
+        public val missing: Set<CardField>,
+        public val lastHint: FrameHint,
+        public val backPartial: BackPartialResult? = null,
+        public val missingBack: Set<BackField> = emptySet(),
+        public val completed: ScanResult = ScanResult(),
+    ) : ScanProgress {
+        /**
+         * Equal when all properties are equal.
+         *
+         * 所有属性都相等时即相等。
+         */
+        override fun equals(other: Any?): Boolean =
+            other is TimedOut && side == other.side && partial == other.partial &&
+                missing == other.missing && lastHint == other.lastHint &&
+                backPartial == other.backPartial && missingBack == other.missingBack &&
+                completed == other.completed
+
+        /**
+         * Hash of all properties.
+         *
+         * 所有属性的哈希值。
+         */
+        override fun hashCode(): Int {
+            var result = side.hashCode()
+            result = 31 * result + partial.hashCode()
+            result = 31 * result + missing.hashCode()
+            result = 31 * result + lastHint.hashCode()
+            result = 31 * result + (backPartial?.hashCode() ?: 0)
+            result = 31 * result + missingBack.hashCode()
+            result = 31 * result + completed.hashCode()
+            return result
+        }
+
+        /**
+         * Masked: personal data is shown only through masked `toString` implementations.
+         *
+         * 已脱敏：个人数据只通过已脱敏的 `toString` 显示。
+         */
+        override fun toString(): String =
+            "TimedOut(side=$side, partial=$partial, missing=$missing, lastHint=$lastHint, " +
+                "backPartial=$backPartial, missingBack=$missingBack, completed=$completed)"
+    }
 }
