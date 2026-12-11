@@ -60,4 +60,23 @@ class CardGuideTest {
     fun `other rotations are rejected`() {
         CardGuide.regionInBuffer(PixelRect(0, 0, 100, 100), 45)
     }
+
+    @Test
+    fun `margin grows the region on every side`() {
+        val region = PixelRect(100, 200, 1100, 830)
+        // 8 % of 1000 = 80, 8 % of 630 = 50.4 → 50.
+        assertEquals(
+            PixelRect(20, 150, 1180, 880),
+            CardGuide.withMargin(region, PixelRect(0, 0, 1920, 1080)),
+        )
+    }
+
+    @Test
+    fun `margin is clamped to the buffer`() {
+        val region = PixelRect(10, 5, 1900, 1075)
+        assertEquals(
+            PixelRect(0, 0, 1920, 1080),
+            CardGuide.withMargin(region, PixelRect(0, 0, 1920, 1080)),
+        )
+    }
 }

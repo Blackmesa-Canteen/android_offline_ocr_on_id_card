@@ -5,7 +5,8 @@ without the frame or the text ever leaving the phone's memory.
 
 > Status: this describes the 1.0 design. Until the rewrite is merged, `main` still holds the 0.x
 > Paddle-Lite demo. The Kotlin rewrite (app shell and ID card parsing) and the ONNX Runtime engine
-> land in separate changes; sections marked *(planned)* are not merged yet.
+> land in separate changes; parts still marked *(planned)* are not implemented yet. Accuracy and
+> speed on real phones have not been measured yet.
 
 ## Principles
 
@@ -49,8 +50,7 @@ flowchart LR
             direction TB
             DET["Text detection<br/>PP-OCRv5 mobile det"] --> POST["DB post-process<br/>(OpenCV)"]
             POST --> WARP["Per-line perspective crop<br/>OpenCV warpPerspective"]
-            WARP --> ORI["Text-line orientation<br/>0° / 180° (optional)"]
-            ORI --> REC["Text recognition<br/>PP-OCRv5 mobile rec + CTC"]
+            WARP --> REC["Text recognition<br/>PP-OCRv5 mobile rec + CTC"]
         end
         ENG -- "TextLines<br/>text, confidence, box" --> PARSE["IdCardFrontParser"]
         PARSE --> VOTE["FrameVoter<br/>N of last M frames"]
@@ -68,7 +68,7 @@ know nothing about cameras, UI or OCR runtimes, and the outer modules plug into 
 flowchart BT
     CORE[":idcard-core<br/>Kotlin/JVM, no Android"]
     SCAN[":idcard-scanner<br/>Android library: ports + use case"]
-    PP[":idcard-ppocr <i>(planned)</i><br/>ONNX Runtime + OpenCV adapter"]
+    PP[":idcard-ppocr<br/>ONNX Runtime + OpenCV adapter"]
     APP[":app<br/>Compose + CameraX sample app"]
     SCAN --> CORE
     PP --> SCAN
@@ -84,8 +84,8 @@ without touching the scanner or the parser.
 | ------ | ---- | ----------------------------------------------- | --------------------------------- |
 | `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `CardField`) |
 | `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`; defaults `PassThroughRectifier`, `AcceptAllGate`; use case `IdCardScanner` with `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
-| `:idcard-ppocr` *(planned)* | Android library | `ppocr` | An `OcrEngine` (PP-OCRv5 on ONNX Runtime), a `CardRectifier` and a `FrameQualityGate` (OpenCV) |
-| `:app` | Android application | root, `scan`, `ui`, `ocr` | none: the sample app. Compose screens, CameraX binding, crop to the on-screen guide, `ScanViewModel`, the engine factory (`NoOpOcrEngine` until `:idcard-ppocr` lands) |
+| `:idcard-ppocr` | Android library | `ppocr` | `PpOcrEngine` (an `OcrEngine`: PP-OCRv5 on ONNX Runtime, + `OcrStageTimings`), `OpenCvCardRectifier` (a `CardRectifier`) and `OpenCvQualityGate` (a `FrameQualityGate`) |
+| `:app` | Android application | root, `scan`, `ui`, `ocr` | none: the sample app. Compose screens, CameraX binding, crop to the on-screen guide, `ScanViewModel`, the engine factory (`createOcrEngine`), the open-source licences screen |
 
 - **`:idcard-core`** uses only the Kotlin standard library and `java.time`. Everything in it is
   immutable or documented as single-threaded (`FrameVoter`), and every data type masks personal
@@ -96,8 +96,13 @@ without touching the scanner or the parser.
   weighted vote and returns `Rejected(hint)`, `InProgress(stableFields, required)` or
   `Complete(card)`. It is single-threaded by contract, never logs, and owns the bitmaps it
   creates (the rectified card) but never the caller's frame; the KDoc states these contracts.
+- **`:idcard-ppocr`** depends on `:idcard-scanner` (as `api`), ONNX Runtime
+  (`com.microsoft.onnxruntime:onnxruntime-android:1.32.0`) and OpenCV (`org.opencv:opencv:4.14.0`).
+  It has no C++ code of its own. The pipeline itself works on OpenCV `Mat`s and is separate from
+  the thin `Bitmap` adapters, so all of it runs in JVM unit tests (see [Testing](#testing)).
 - **`:app`** keeps everything that depends on the camera or the screen: the guide geometry
-  (`CardGuide`) and the crop to it stay here, because they describe what the user sees.
+  (`CardGuide`) and the crop to it stay here, because they describe what the user sees. The
+  rectifier then finds the card inside that crop.
 
 ### Plugging in your own OCR engine
 
@@ -136,9 +141,10 @@ longer matches it (`checkKotlinAbi`). After an intended API change, run
 
 `:idcard-core` uses Kotlin's built-in ABI validation (`kotlin { abiValidation() }`). With AGP's
 built-in Kotlin, Kotlin 2.4.21 registers those tasks for an Android library but does not feed them
-the compiled classes, so `:idcard-scanner` registers the public task types of the standalone
-binary-compatibility-validator on its release classes instead, under the same task names and with
-the same dump format (details in `idcard-scanner/build.gradle.kts`).
+the compiled classes, so `:idcard-scanner` and `:idcard-ppocr` register the public task types of
+the standalone binary-compatibility-validator on their release classes instead, under the same
+task names and with the same dump format (details in `idcard-scanner/build.gradle.kts`). The dump
+of `:idcard-ppocr` is `idcard-ppocr/api/idcard-ppocr.api`.
 
 ### Conventions
 
@@ -165,7 +171,7 @@ sequenceDiagram
         C->>UI: show the hint (hold still, tilt to avoid glare)
     end
     S->>E: recognize(card)
-    E->>E: det → boxes → crops → (orientation) → rec
+    E->>E: det → boxes → sort → crops → rec
     E-->>S: List<TextLine>
     S->>S: recycle the rectified card if it is a new bitmap
     S->>PV: parse(lines), add(result, weight = sharpness)
@@ -183,37 +189,100 @@ sequenceDiagram
 queueing them. The scanner (and with it the engine) is created once on the analysis thread and
 closed there when the ViewModel is cleared.
 
-## OCR engine *(planned)*
+## OCR engine
 
-| Stage | Model / code | Input | Notes |
-| ----- | ------------ | ----- | ----- |
-| Detection | `PP-OCRv5_mobile_det` (4.8 MB) | BGR, /255, ImageNet mean/std, NCHW, sides rounded to ×32 | Outputs a text-probability map |
-| Post-process | OpenCV, `:idcard-ppocr` | probability map | threshold 0.3, box score ≥ 0.6, unclip ratio 1.5 (PaddleOCR defaults) |
-| Line crop | OpenCV `warpPerspective`, bicubic, replicated border | 4-point box | Same call as PaddleOCR's `get_rotate_crop_image` |
-| Orientation | `PP-LCNet_x0_25_textline_ori` (1 MB) | 160×80 | Flips upside-down lines; optional |
-| Recognition | `PP-OCRv5_mobile_rec` (16.5 MB) | height 48, dynamic width, (x/255 − 0.5)/0.5 | CTC; dictionary of 18,383 characters including rare name characters |
+`PpOcrEngine` follows PaddleOCR v3.8.0's inference pipeline (`tools/infer/predict_system.py`)
+step by step, with ONNX Runtime and OpenCV's Java API. Each step's KDoc names the PaddleOCR (or
+PaddleX v3.8.0) file and function it ports.
+
+| Stage | Model / code | Parameters | PaddleOCR source |
+| ----- | ------------ | ---------- | ---------------- |
+| Bitmap → image | OpenCV `bitmapToMat`, RGBA → BGR | BGR, as the models were trained on `cv2.imread` images (`img_mode: BGR` in `inference.yml`) | — |
+| Detection input | OpenCV `resize` (bilinear) | `limit_type` max, `limit_side_len` 960; sides rounded to ×32 (halves to even, like Python); `x / 255`, ImageNet mean/std per BGR channel, NCHW | `DetResizeForTest`, `NormalizeImage`, `ToCHWImage` (`ppocr/data/imaug/operators.py`), configured as in `tools/infer/predict_det.py` |
+| Detection | `PP-OCRv5_mobile_det` (4.8 MB) | — | — |
+| DB post-process | OpenCV, `DbPostProcess` | `thresh` 0.3, `box_thresh` 0.6, `unclip_ratio` 1.5, `max_candidates` 1000, `min_size` 3, score mode fast, no dilation | `DBPostProcess.boxes_from_bitmap`, `get_mini_boxes`, `box_score_fast`, `unclip` (`ppocr/postprocess/db_postprocess.py`) |
+| Box filter | `filter_tag_det_res` | corners ordered clockwise, clipped to the image, boxes with a side ≤ 3 px dropped | `tools/infer/predict_det.py` |
+| Sort | `sorted_boxes` | by top-left (y, x); boxes less than 10 px apart vertically ordered left to right | `tools/infer/predict_system.py` |
+| Line crop | OpenCV `getPerspectiveTransform` + `warpPerspective` | bicubic, replicated border; rotated 90° counter-clockwise when height / width ≥ 1.5 | `get_rotate_crop_image` (`tools/infer/utility.py`) |
+| Recognition input | OpenCV `resize` (bilinear) | height 48, aspect ratio kept, `(x / 255 − 0.5) / 0.5`, zero padding on the right; lines sorted by aspect ratio, batches of 6 padded to `int(48 × max(320 / 48, widest w/h))`, at most 3200 (PaddleX `max_imgW`) | `TextRecognizer.__call__`, `resize_norm_img` (`tools/infer/predict_rec.py`); `OCRReisizeNormImg` (PaddleX) |
+| Recognition | `PP-OCRv5_mobile_rec` (16.5 MB) | — | — |
+| CTC decoding | `CtcDecoder` | greedy: argmax per step, repeats collapsed, blank (0) dropped; dictionary order, space appended last; confidence = mean of the kept steps' maximum probabilities | `BaseRecLabelDecode`, `CTCLabelDecode` (`ppocr/postprocess/rec_postprocess.py`) |
+| Result | `TextLine` | lines with confidence < 0.5 (`drop_score`) or empty text are dropped; boxes in the input bitmap's pixels, clockwise from top-left | `TextSystem.__call__` |
+
+ONNX Runtime runs on the CPU with 4 intra-op threads per session, 1 inter-op thread, sequential
+execution and all graph optimisations (`ALL_OPT`). Both models are read from the APK's assets as
+bytes when the engine is created, on the analysis thread, and both sessions are closed in
+`close()`. OpenCV's native library is loaded once per process with `OpenCVLoader.initLocal()`.
+`PpOcrEngine.lastTimings` reports the det, post-process and rec times of the last call (numbers
+only); debug builds of the app log them, with the rectify, gate and parse times, at most once per
+second.
+
+**Detection size.** A rectified card is 856 × 540, so the detector input is 864 × 544 and the card
+is not scaled. With `max`/960 (the defaults of `tools/infer/utility.py`) a larger image passed
+directly is shrunk, which bounds the cost; PaddleX's pipeline default (`min`/64) gives the same
+864 × 544 for a rectified card.
+
+**Unclip.** PaddleOCR grows each box with pyclipper's round-join polygon offset. For an exact
+rectangle that is the same as growing the rectangle by D on every side (the offset is a rounded
+rectangle whose minimum-area rectangle is that rectangle), and that was the first
+implementation. But pyclipper works on integers: it truncates the box's float corners and rounds
+the offset vertices, and the analytic version missed PaddleOCR's box with IoU 0.947 on a rotated
+box of the equivalence test. So `ClipperRoundOffset` ports the few functions of Clipper 6.4.2 that
+pyclipper runs for this call (Boost Software License, notice in the source file), on the
+truncated corners, and OpenCV's `minAreaRect` is taken of the result as in PaddleOCR. Clipper's
+final union step is left out; it cannot change the convex hull, and `minAreaRect` depends on the
+hull only.
+
+Deviations from PaddleOCR, and why:
+
+- No text-line orientation classifier: the card is rectified, so lines are upright.
+- `drop_score` 0.5 is PaddleOCR's `tools/infer` default; PaddleX's OCR pipeline keeps every line
+  (`text_rec_score_thresh` 0.0). Lines with empty text are dropped in either case, since they
+  carry nothing for the parser.
+- Recognition batches are formed with a stable sort by aspect ratio (NumPy's `argsort` is not
+  stable; ties only change which lines share a batch).
+- PaddleX's width cap of 3200 is applied per batch; a line wider than that is squeezed, as in
+  PaddleX. It is never reached on a card.
 
 Why this stack: ONNX Runtime (MIT) is maintained and published on Maven Central, while
 Paddle-Lite, which the old app used, is no longer maintained. Image processing uses OpenCV
 4.14.0 (Apache-2.0, official `org.opencv:opencv` on Maven Central) through its Java API. That
 gives well-tested implementations and the same functions PaddleOCR's reference code calls, at a
-cost of about 33 MB per ABI. The app has no C++ code of its own and needs no NDK. Only
+cost of about 26 MB of native code (OpenCV with `libc++_shared`) plus 36 MB (ONNX Runtime) for
+arm64, before APK compression. The app has no C++ code of its own and needs no NDK. Only
 `arm64-v8a` is shipped.
+
+**ONNX Runtime telemetry.** `onnxruntime-android` 1.32.0 declares the `INTERNET` and
+`ACCESS_NETWORK_STATE` permissions and a content provider, `ai.onnxruntime.TelemetryInitializer`,
+that starts Microsoft's telemetry client at app start (it reads device information such as
+`android_id` and sends it over HTTP). It is blocked in four layers:
+
+1. `:idcard-ppocr`'s manifest removes the provider and both permissions
+   (`tools:node="remove"`), so they are absent from every app that uses the library; `:app` also
+   removes `INTERNET`.
+2. Without `INTERNET` the OS refuses to open sockets for the app.
+3. `PpOcrPipeline` calls `OrtEnvironment.setTelemetry(false)` (ONNX Runtime's
+   `DisableTelemetryEvents`); if that call fails, the failure is ignored and only its class name
+   logged.
+4. `:app`'s `check` verifies the merged manifest of every variant (see
+   [Privacy and security controls](#privacy-and-security-controls)).
+
+Whether the native library still tries to reach the Java client without the provider has not been
+checked on a device; with no network permission it cannot send.
 
 PP-OCRv6 small is a drop-in candidate for the same pipeline. It will be evaluated on local test
 images before any switch.
 
-Sources for the post-processing: PaddleOCR `ppocr/postprocess/db_postprocess.py` (contours,
-min-area box, polygon-mean score, round-join unclip) and the DBNet paper (Liao et al., AAAI 2020,
-eq. 10: D′ = A′ × r′ / L′, r′ = 1.5). The port follows that file call by call with OpenCV's Java
-API. For the unclip step only: for a rectangle, a round-join offset by D followed by a min-area
-rectangle equals the rectangle grown by D on every side, so no polygon-clipping library is
-needed; integer rounding in pyclipper is the only difference.
+Checks:
 
-To check before the engine is merged:
-
-- **Equivalence**: boxes match PaddleOCR's Python post-processing on stored probability maps
-  (IoU ≥ 0.95). The maps come from ordinary document images, not ID cards.
+- **Equivalence** (done): the Kotlin DB post-processing returns the same boxes as PaddleOCR's
+  Python `DBPostProcess` (vendored in `tools/db_postprocess_reference.py`, run with OpenCV 4.14.0,
+  pyclipper 1.4.0) on three synthetic probability maps (near-horizontal lines on a card-sized
+  map, rotated lines and ellipses, thin lines; with noise; scaled up and down): 61 boxes, every
+  box IoU 1.0 and the same score (`DbPostProcessEquivalenceTest`). The maps are generated shapes,
+  not images.
+- **Smoke test** (done, JVM): the whole pipeline with the real models reads rendered plain text
+  lines (`PpOcrPipelineTest`). Spaces between Chinese and Latin text are not reliably recognised.
 - **Legacy preprocessing**: the 0.x app removed the card's background pattern before OCR (green
   channel, Otsu threshold, opening, dilated text mask; `pipeline.cc` in the git history). It is
   not used in 1.0. On MIDV-500 ID documents, Otsu raised PP-OCRv2's error from 0.052 to 0.102 on
@@ -223,7 +292,34 @@ To check before the engine is merged:
   preprocessing is run once as a control in the maintainer's local evaluation and then dropped.
   The goal it served, ignoring the background pattern, is met instead by rectifying the card and
   keeping only boxes inside known field areas.
-- **Speed**: per-frame time for inference and post-processing, measured on a real phone.
+- **Speed and accuracy** (not done): per-frame time for each stage and recognition accuracy on a
+  real card, measured on a real phone. JVM test timings on a desktop say nothing about phones.
+
+## Card rectification
+
+`OpenCvCardRectifier` finds the card inside the guide crop with the usual document-scanner
+pipeline (for example Rosebrock, PyImageSearch, 2014): grey scale → 5 × 5 Gaussian blur → Canny
+(50, 150; Canny, IEEE TPAMI 1986) → 3 × 3 dilation → `findContours` (Suzuki and Abe, 1985) →
+`approxPolyDP` (Douglas–Peucker, ε = 2 % of the perimeter) → the largest convex quadrilateral that
+covers at least 30 % of the crop and whose mean width / mean height is within 20 % of ID-1
+(85.6 : 54) → corners ordered (smallest x + y is top-left, as in PaddleOCR's
+`order_points_clockwise`) → `warpPerspective` (bicubic) to 856 × 540. Edges are searched on a copy
+at most 640 px wide. It returns null, and the scanner shows "no card", when there is no such
+quadrilateral.
+
+856 × 540 is 10 px per millimetre of the card: the smallest print gets roughly 25–30 px, close to
+the recogniser's 48 px input height, and the detector input stays at 864 × 544.
+
+The four edges of the card must be visible inside the image the rectifier gets. A user who fits
+the card exactly to the on-screen guide puts its edges on the guide's border, so `ScanViewModel`
+crops the guide region grown by 8 % of its width and height on every side
+(`CardGuide.CROP_MARGIN`, clamped to the camera frame). The card then covers about 74 % of the
+crop, well above the rectifier's 30 % minimum. The thresholds are not tuned yet; an evaluation
+run on real frames will tune them.
+
+If the engine cannot be created (models or native libraries fail to load), `ScanViewModel`
+remembers the failure instead of retrying on every frame and shows "The OCR models could not be
+loaded" with a "Try again" button.
 
 ## ID card parsing
 
@@ -247,21 +343,27 @@ address and a checksum-valid ID number are all stable. Each frame carries a weig
 that read it add up to N, so with all weights at 1.0 this is plain N of M, and since no weight
 exceeds 1.0 a value always needs at least N frames. Focus-weighted integration of per-frame
 results lowered the mean error on MIDV-500 from 0.0634 (unweighted) to 0.0510 (Petrova, Bulatov,
-Arlazarov, ICMV 2019, arXiv 1911.12028). *(planned)* The OpenCV quality gate supplies the
-sharpness; until then every frame is accepted at weight 1.0.
+Arlazarov, ICMV 2019, arXiv 1911.12028). The OpenCV quality gate supplies the sharpness.
 
 *(planned)* After rectification the card layout is fixed, so each detected line is assigned to a
 field by its position on the card, and lines outside every field area (background pattern,
 emblem, photo) are dropped before parsing.
 
-### Frame quality *(planned)*
+### Frame quality
 
-| Check | Method | Evidence |
-| ----- | ------ | -------- |
-| Sharpness | variance of the Laplacian on the rectified card | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013 |
-| Glare | share of saturated pixels inside field areas; ask the user to tilt the card | no published evaluation found; tuned on local images |
-| Resolution | request a higher `ImageAnalysis` resolution than CameraX's 640×480 default | Android CameraX docs; effect to be measured |
-| Low-light contrast (CLAHE, gamma) | off by default; A/B test only | no study found for deep OCR |
+`OpenCvQualityGate` checks the rectified card, in this order:
+
+| Check | Method | Default (tune on real devices) | Evidence |
+| ----- | ------ | ------------------------------ | -------- |
+| Too dark | mean grey level | reject below 50 of 255 | none needed |
+| Glare | share of pixels with R, G and B all ≥ 250, over the whole card; ask the user to tilt the card | reject above 2 % (≈ 96 × 96 px on 856 × 540) | no published evaluation found; to be tuned on local images |
+| Sharpness | variance of the 3 × 3 Laplacian on the grey card | reject below 40; vote weight = variance / 250, at most 1 | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013 |
+| Resolution | the app requests 1920 × 1080 for `ImageAnalysis` instead of CameraX's 640 × 480 default | — | Android CameraX docs; effect to be measured |
+| Low-light contrast (CLAHE, gamma) *(planned)* | off by default; A/B test only | — | no study found for deep OCR |
+
+The thresholds are constructor parameters. The defaults are starting values chosen on generated
+test patterns; the Laplacian variance depends on the image size, the content and the camera's
+processing, so all of them need tuning on real devices.
 
 ## Privacy and security controls
 
@@ -274,7 +376,9 @@ emblem, photo) are dropped before parsing.
 | Screenshots and recents | `FLAG_SECURE` on the whole window for the app's lifetime: the camera preview shows the card, so every screen is covered, not only the result |
 | Shoulder surfing | ID number masked by default (`110101********1234`); "Scan again" and Back clear the data |
 | Data left in memory | Results (and partial votes) are cleared when the app goes to the background, though not on a configuration change such as rotation |
-| Tampered model or library | Model URLs pinned to a commit and checked by SHA-256 at build time; Gradle dependency verification for Maven artifacts |
+| Tampered model or library | Model URLs pinned to a commit and checked by SHA-256 at build time; Gradle dependency verification for Maven artifacts *(planned)* |
+| Telemetry in a dependency | ONNX Runtime's telemetry provider and its network permissions are removed from the merged manifest, and its telemetry events are disabled at run time (see [OCR engine](#ocr-engine)) |
+| A dependency adds network access or a background component | `check` runs `checkDebugMergedManifest` and `checkReleaseMergedManifest` in `:app`: the build fails if the merged manifest requests any permission other than `CAMERA` and the app's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (from androidx.core), or declares a provider, service or receiver outside the app's package that is not on an explicit allow-list (`androidx.startup.InitializationProvider`, `androidx.camera.core.impl.MetadataHolderService`, `androidx.profileinstaller.ProfileInstallReceiver`), or an App Startup initialiser not on its allow-list (emoji2 `EmojiCompatInitializer`, lifecycle `ProcessLifecycleInitializer`, `ProfileInstallerInitializer`). The error names each offending entry |
 
 ### Legacy app (v0.2.0-alpha and earlier)
 
@@ -283,27 +387,47 @@ The old Paddle-Lite demo wrote every processed frame, with its recognition boxes
 in 1.0. The v0.2.0-alpha release has been withdrawn. If you installed it, uninstall it and delete
 `DCIM/result.jpg`.
 
-## Model supply chain *(planned)*
+## Model supply chain
 
 ```mermaid
 flowchart LR
     HF["Hugging Face<br/>PaddlePaddle/*_onnx<br/>URL pinned to commit"] -->|download once| T["Gradle task<br/>fetchOcrModels"]
     T --> S{"SHA-256 matches<br/>value in build script?"}
     S -- no --> FAIL["Build fails"]
-    S -- yes --> CACHE["build/ocr-models (cached)"] --> AS["Merged into APK assets"]
+    S -- yes --> CACHE["~/.gradle/caches/idcard-ocr-models<br/>(checked again on every use)"] --> GEN["idcard-ppocr/build/generated/ocr-models"] --> AS["Merged into APK assets"]
 ```
 
 Models are not committed to git, so a model update does not add 20 MB to the history each time.
-Updating a model means changing its URL and SHA-256 in one reviewed commit.
+Updating a model means changing its URL and SHA-256 in one reviewed commit. Details, the
+dictionary cross-check and the update steps are in [models.md](models.md).
 
 | File | Source (pinned revision) | Licence |
 | ---- | ------------------------ | ------- |
 | det `inference.onnx` | `PaddlePaddle/PP-OCRv5_mobile_det_onnx@e6f4fa8` | Apache-2.0 |
 | rec `inference.onnx` | `PaddlePaddle/PP-OCRv5_mobile_rec_onnx@ed152b8` | Apache-2.0 |
-| orientation `inference.onnx` | `PaddlePaddle/PP-LCNet_x0_25_textline_ori_onnx@aea1f18` | Apache-2.0 |
 | `ppocrv5_dict.txt` | `PaddlePaddle/PaddleOCR@v3.8.0` | Apache-2.0 |
-| ONNX Runtime | `com.microsoft.onnxruntime:onnxruntime-android` (Maven Central) | MIT |
+| ONNX Runtime | `com.microsoft.onnxruntime:onnxruntime-android:1.32.0` (Maven Central) | MIT |
 | OpenCV | `org.opencv:opencv:4.14.0` (Maven Central) | Apache-2.0 |
+
+The licence texts of ONNX Runtime, OpenCV and the PaddleOCR models are assets of
+`:idcard-ppocr` (`assets/ppocr/licenses/`); the app shows them, with the AndroidX and Kotlin
+notice, on its "Open-source licences" screen, reachable from the scan screen. ONNX Runtime's
+`ThirdPartyNotices.txt` (about 330 KB) is vendored unchanged as
+`onnxruntime-ThirdPartyNotices.txt`, copied from the `v1.32.0` tag (commit `fab30a4`); its
+SHA-256, `d8696258afcf9df7827a5e01d6b6d55ee9b461b4e82020f5f48242deb9cc2270`, is recorded in
+`onnxruntime.txt` so the copy can be checked. It is vendored rather than downloaded like the
+models because it is text that belongs with the source (anyone redistributing the source gets it
+too) and it changes only with an ONNX Runtime upgrade.
+
+## Release build
+
+Release builds of `:app` are shrunk with R8 (`isMinifyEnabled`, `isShrinkResources`). The keep
+rules for ONNX Runtime (its JNI code creates Java objects by name, so its small Java API is kept
+whole) and OpenCV (classes with native methods, `CvException`) come with `:idcard-ppocr` as
+consumer rules. The release is signed with the key given by `KEYSTORE_PATH`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` (environment variables or Gradle
+properties) when all four are set, otherwise with the debug key; the release workflow checks the
+certificate fingerprint, so a debug-signed build cannot be published by mistake.
 
 ## Testing
 
@@ -313,10 +437,21 @@ Updating a model means changing its URL and SHA-256 in one reviewed commit.
   scanner is tested through fake ports: a fake engine returns hand-written `TextLine`s. Its frame
   logic is generic over the image type internally (`ScanPipeline<I>`), because `Bitmap` cannot be
   created in a plain JVM test; `IdCardScanner` instantiates it with `Bitmap`, so no Robolectric is
-  needed. *(planned)* CTC decoding in `:idcard-ppocr`.
-- **Instrumented tests** cover the OpenCV steps in `:idcard-ppocr` *(planned)* with generated
-  geometric shapes and ordinary document
-  images, never cards. The repository contains no image of any ID card, real, specimen or
-  synthetic.
+  needed.
+- **JVM unit tests of `:idcard-ppocr`** run the real OpenCV and ONNX Runtime code: the Android
+  AARs are replaced on the unit-test classpath by the same releases built for linux-x86_64
+  (OpenCV 4.14.0 from JavaCPP Presets, which contains the official `org.opencv` Java API, and the
+  desktop `com.microsoft.onnxruntime:onnxruntime:1.32.0`). They cover CTC decoding and the pure
+  geometry (corner order, box sorting, resize rounding, batch widths), the DB post-processing
+  against PaddleOCR's Python output on synthetic probability maps, the rectifier on generated
+  quadrilaterals in perspective on noise, the quality measures on generated bar patterns (sharp,
+  blurred, saturated patch, darkened), and an end-to-end run with the real models on rendered
+  plain text lines (`tools/render_text_sample.py`). The highgui module of that OpenCV build needs
+  GTK, so the tests load `libopencv_java.so` and its dependencies directly, without highgui.
+- **Instrumented tests** (`:idcard-ppocr:connectedDebugAndroidTest`, run by the maintainer on an
+  arm64 device) cover what only a device has: `Bitmap` conversion, the native libraries in the
+  APK and the assets, with drawn text and a drawn quadrilateral.
+- No test uses an image of an ID card. The repository contains no image of any ID card, real,
+  specimen or synthetic; the test images are generated shapes, probability maps and plain text.
 - **On-device checks** are done by the maintainer with their own card and images that stay on
   their machine.

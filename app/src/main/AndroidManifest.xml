@@ -30,6 +30,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- EmojiCompat asks the system's downloadable-font provider for an emoji font, which can
+             download it from the network in another process. The app shows no emoji, so the
+             initializer is removed to keep the app fully offline.
+             EmojiCompat 会向系统的可下载字体服务请求表情字体，该服务可能在另一个进程中联网下载。
+             app 不显示表情，因此移除该初始化器，保持完全离线。
+             MissingClass is ignored: this element only edits the provider that libraries
+             contribute at merge time; the class comes in transitively at runtime.
+             忽略 MissingClass：此元素仅在合并时修改由依赖库提供的 provider，该类在运行时由传递
+             依赖提供。 -->
+        <provider
+            tools:ignore="MissingClass"
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
     </application>
 
 </manifest>

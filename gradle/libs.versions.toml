@@ -21,6 +21,22 @@ junit = "4.13.2"
 # Its worker needs ASM and kotlin-metadata-jvm; ASM 9.6 is the version the plugin itself adds.
 binaryCompatibilityValidator = "0.18.2"
 asm = "9.6"
+# On-device inference for the PP-OCRv5 models (MIT). Maven Central, arm64-v8a used.
+# PP-OCRv5 模型的端侧推理（MIT）。来自 Maven Central，使用 arm64-v8a。
+onnxruntime = "1.32.0"
+# Official OpenCV Android SDK on Maven Central (Apache-2.0): Java API + native libraries.
+# Maven Central 上的官方 OpenCV Android SDK（Apache-2.0）：Java API + 原生库。
+opencv = "4.14.0"
+# JVM unit tests only: OpenCV 4.14.0 and its official Java API built for linux-x86_64 by JavaCPP
+# Presets (Apache-2.0), because the Android AAR above ships Android .so files only.
+# 仅用于 JVM 单元测试：JavaCPP Presets 为 linux-x86_64 构建的 OpenCV 4.14.0 及其官方 Java API
+# （Apache-2.0），因为上面的 Android AAR 只包含 Android 的 .so 文件。
+bytedecoOpencv = "4.14.0-1.5.14"
+bytedecoOpenblas = "0.3.34-1.5.14"
+# Instrumented tests of :idcard-ppocr (run on a device by the maintainer).
+# :idcard-ppocr 的设备测试（由维护者在设备上运行）。
+androidxTestRunner = "1.7.0"
+androidxTestExtJunit = "1.3.0"
 
 [libraries]
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -41,6 +57,16 @@ androidx-camera-compose = { group = "androidx.camera", name = "camera-compose", 
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
+# Desktop build of the same ONNX Runtime release, for JVM unit tests (bundles linux-x64 natives).
+# 同一 ONNX Runtime 版本的桌面构建，用于 JVM 单元测试（包含 linux-x64 原生库）。
+onnxruntime-jvm = { group = "com.microsoft.onnxruntime", name = "onnxruntime", version.ref = "onnxruntime" }
+opencv-android = { group = "org.opencv", name = "opencv", version.ref = "opencv" }
+bytedeco-opencv = { group = "org.bytedeco", name = "opencv", version.ref = "bytedecoOpencv" }
+bytedeco-openblas = { group = "org.bytedeco", name = "openblas", version.ref = "bytedecoOpenblas" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
+androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
 
 ow2-asm = { group = "org.ow2.asm", name = "asm", version.ref = "asm" }
 ow2-asm-tree = { group = "org.ow2.asm", name = "asm-tree", version.ref = "asm" }

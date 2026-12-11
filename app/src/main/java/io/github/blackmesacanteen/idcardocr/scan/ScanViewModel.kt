@@ -7,9 +7,12 @@ import android.util.Log
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.lifecycle.AndroidViewModel
+import io.github.blackmesacanteen.idcardocr.BuildConfig
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
 import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
 import io.github.blackmesacanteen.idcardocr.ocr.createOcrEngine
+import io.github.blackmesacanteen.idcardocr.ppocr.OpenCvCardRectifier
+import io.github.blackmesacanteen.idcardocr.ppocr.OpenCvQualityGate
 import io.github.blackmesacanteen.idcardocr.scanner.FrameHint
 import io.github.blackmesacanteen.idcardocr.scanner.IdCardScanner
 import io.github.blackmesacanteen.idcardocr.scanner.ScanProgress
@@ -48,6 +51,14 @@ sealed interface ScanUiState {
      * 完整的识别结果；属于个人数据，只保存在内存中。
      */
     data class Result(val card: IdCardFront) : ScanUiState
+
+    /**
+     * The OCR engine (models or native libraries) could not be loaded. Not retried by itself; the
+     * user can try again ([ScanViewModel.retryEngine]).
+     *
+     * 无法加载 OCR 引擎（模型或原生库）。不会自动重试；用户可以再试一次（[ScanViewModel.retryEngine]）。
+     */
+    data object EngineUnavailable : ScanUiState
 }
 
 /**
@@ -88,8 +99,22 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
 
     // Used on the analysis thread only (the scanner is single-threaded by contract).
     // 只在分析线程上使用（按约定，扫描器只能单线程使用）。
+    /**
+     * Creates the scanner on first use and remembers a failure to load the engine, so it is not
+     * retried on every frame (see [retryEngine]).
+     *
+     * 首次使用时创建扫描器，并记住引擎加载失败，避免每帧都重试（见 [retryEngine]）。
+     */
+    private val scanners = RememberedFactory { createScanner() }
     private var scanner: IdCardScanner? = null
     private var scannerGeneration = 0
+
+    /**
+     * Per-stage timing log; debug builds only, created with the scanner.
+     *
+     * 分阶段耗时日志；仅 debug 构建，与扫描器一同创建。
+     */
+    private var timings: StageTimingLog? = null
 
     /**
      * Incremented by [scanAgain]; frames from an older generation are discarded.
@@ -112,7 +137,9 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun scanAgain() {
         synchronized(stateLock) {
             generation.incrementAndGet()
-            _state.value = initialState()
+            // An engine failure stays until the user retries; there is no scan data to drop.
+            // 引擎失败状态会保持到用户重试；没有需要丢弃的扫描数据。
+            if (_state.value !is ScanUiState.EngineUnavailable) _state.value = initialState()
         }
         // Drop the partial vote now, not at the next frame: after ON_STOP no frame may come.
         // 立即丢弃部分投票，而不是等到下一帧：ON_STOP 之后可能不会再有帧。
@@ -121,6 +148,24 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: RejectedExecutionException) {
             // Cleared: onCleared already closes the scanner.
             // 已清除：onCleared 会关闭扫描器。
+        }
+    }
+
+    /**
+     * Tries to load the OCR engine again after [ScanUiState.EngineUnavailable]: forgets the
+     * failure on the analysis thread, then returns to scanning, so the next frame retries.
+     *
+     * 在 [ScanUiState.EngineUnavailable] 之后重新尝试加载 OCR 引擎：先在分析线程上忘记失败，再回到
+     * 扫描状态，由下一帧重试。
+     */
+    fun retryEngine() {
+        try {
+            analysisThread.execute { scanners.retry() }
+        } catch (e: RejectedExecutionException) {
+            return
+        }
+        synchronized(stateLock) {
+            if (_state.value is ScanUiState.EngineUnavailable) _state.value = initialState()
         }
     }
 
@@ -148,12 +193,28 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         // The crop is ours: the scanner only reads it (see IdCardScanner), so recycle it here.
         // 裁剪结果归我们所有：扫描器只读取它（见 IdCardScanner），因此在这里 recycle。
         val progress = try {
-            val scanner = scanner()
+            val scanner = when (val outcome = scanners.get()) {
+                is RememberedFactory.Outcome.Ready -> outcome.value.also { scanner = it }
+                is RememberedFactory.Outcome.Failed -> {
+                    if (outcome.isNew) {
+                        // The type only, as everywhere in this class.
+                        // 与本类其他地方一样，只记录类型。
+                        Log.w(TAG, "OCR engine unavailable: ${outcome.error.javaClass.name}")
+                    }
+                    synchronized(stateLock) {
+                        if (generation.get() == frameGeneration && _state.value is ScanUiState.Scanning) {
+                            _state.value = ScanUiState.EngineUnavailable
+                        }
+                    }
+                    return
+                }
+            }
             if (scannerGeneration != frameGeneration) {
                 scanner.reset()
                 scannerGeneration = frameGeneration
             }
-            scanner.process(card)
+            timings?.frameStarted()
+            scanner.process(card).also { timings?.frameFinished(it) }
         } finally {
             card.recycle()
         }
@@ -174,16 +235,20 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The upright part of the frame inside the on-screen guide, or null if it is empty.
+     * The upright part of the frame inside the on-screen guide plus a margin
+     * ([CardGuide.CROP_MARGIN]), or null if it is empty.
      *
-     * 帧中位于屏幕取景框内并已摆正的部分；若为空则返回 null。
+     * 帧中位于屏幕取景框（加上边距 [CardGuide.CROP_MARGIN]）内并已摆正的部分；若为空则返回 null。
      */
     private fun cropToGuide(image: ImageProxy): Bitmap? {
         val crop = image.cropRect
         val rotation = image.imageInfo.rotationDegrees
-        val region = CardGuide.regionInBuffer(
-            PixelRect(crop.left, crop.top, crop.right, crop.bottom),
-            rotation,
+        // The guide region plus a margin, so that the card's edges are inside the crop even when
+        // the card fills the guide (the rectifier finds the card by its outline).
+        // 取景框区域加上边距，使卡片填满取景框时其边缘仍在裁剪范围内（矫正器通过轮廓查找卡片）。
+        val region = CardGuide.withMargin(
+            CardGuide.regionInBuffer(PixelRect(crop.left, crop.top, crop.right, crop.bottom), rotation),
+            PixelRect(0, 0, image.width, image.height),
         )
         if (region.width <= 0 || region.height <= 0) return null
         val frame = image.toBitmap()
@@ -202,22 +267,45 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Created on first use on the analysis thread, because the engine may load models.
+     * Called by [scanners] on first use on the analysis thread, because the engine loads its
+     * models; a failure is remembered there. The
+     * frame is still cropped to the on-screen guide first (see [cropToGuide]); the OpenCV
+     * rectifier then finds the card's corners inside that crop and the quality gate checks the
+     * upright card.
      *
-     * 首次使用时在分析线程上创建，因为引擎可能需要加载模型。
+     * 首次使用时在分析线程上创建，因为引擎需要加载模型。帧仍先按屏幕取景框裁剪（见 [cropToGuide]）；
+     * 随后 OpenCV 矫正器在裁剪结果中找到卡片四角，质量门检查摆正后的卡片。
      */
-    private fun scanner(): IdCardScanner =
-        scanner ?: IdCardScanner(engine = createOcrEngine(getApplication())).also { scanner = it }
+    private fun createScanner(): IdCardScanner {
+        val engine = createOcrEngine(getApplication())
+        try {
+            val rectifier = OpenCvCardRectifier()
+            val gate = OpenCvQualityGate()
+            val log = if (BuildConfig.DEBUG) StageTimingLog(engine) else null
+            timings = log
+            return IdCardScanner(
+                engine = engine,
+                rectifier = log?.timed(rectifier) ?: rectifier,
+                qualityGate = log?.timed(gate) ?: gate,
+            )
+        } catch (e: Throwable) {
+            // The engine holds the loaded models; do not leak it.
+            // 引擎持有已加载的模型；不要泄漏它。
+            engine.close()
+            throw e
+        }
+    }
 
     override fun onCleared() {
         cleared.set(true)
         analysisThread.execute {
             try {
-                scanner?.close()
+                scanners.take()?.close()
             } catch (e: Exception) {
                 Log.w(TAG, "Closing the scanner failed: ${e.javaClass.name}")
             }
             scanner = null
+            timings = null
         }
         analysisThread.shutdown()
     }

@@ -41,4 +41,17 @@
     <string name="warning_ethnicity_unrecognized">The ethnicity was not recognised.</string>
 
     <string name="scan_again">Scan again</string>
+
+    <string name="engine_error">The OCR models could not be loaded.</string>
+    <string name="engine_retry">Try again</string>
+
+    <string name="licenses_open">Licences</string>
+    <string name="licenses_title">Open-source licences</string>
+    <string name="licenses_intro">This app includes the following open-source software and models. Tap an entry to read its licence.</string>
+    <string name="licenses_back">Back</string>
+    <string name="license_onnxruntime">On-device inference engine for the OCR models. MIT License.</string>
+    <string name="license_onnxruntime_notices">Licences and notices of the third-party components included in ONNX Runtime 1.32.0.</string>
+    <string name="license_opencv">Image processing: finding and straightening the card, quality checks, text line crops. Apache License 2.0.</string>
+    <string name="license_paddleocr">PP-OCRv5 mobile text detection and recognition models and their character dictionary, and OCR code ported from PaddleOCR. Apache License 2.0.</string>
+    <string name="license_androidx">AndroidX (Activity, Lifecycle, CameraX), Jetpack Compose, the Kotlin standard library and kotlinx.coroutines. Apache License 2.0.</string>
 </resources>

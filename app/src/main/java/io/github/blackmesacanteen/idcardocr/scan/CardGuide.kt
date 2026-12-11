@@ -91,4 +91,34 @@ object CardGuide {
             bottom = visible.top + kotlin.math.ceil(local.bottom).toInt().coerceAtMost(visible.height),
         )
     }
+
+    /**
+     * Margin added on every side of the guide region before cropping, as a fraction of the
+     * region's width (left and right) and height (top and bottom). The rectifier finds the card
+     * by its outline, so the card's edges must lie inside the crop; without a margin a card that
+     * fills the guide exactly has its edges on the crop border and is not found.
+     *
+     * 裁剪前在取景框区域每一边增加的边距，左右按区域宽度、上下按区域高度的比例计算。矫正器通过轮廓
+     * 查找卡片，因此卡片边缘必须位于裁剪范围之内；若没有边距，正好填满取景框的卡片的边缘会落在裁剪
+     * 边界上，从而找不到卡片。
+     */
+    const val CROP_MARGIN = 0.08f
+
+    /**
+     * [region] grown by [margin] of its width and height on every side, clamped to [bounds] (the
+     * whole buffer). Rotation does not matter: the margin is symmetric.
+     *
+     * 将 [region] 每一边按其宽、高的 [margin] 比例扩大，并限制在 [bounds]（整个缓冲区）之内。与旋转
+     * 无关：边距是对称的。
+     */
+    fun withMargin(region: PixelRect, bounds: PixelRect, margin: Float = CROP_MARGIN): PixelRect {
+        val dx = kotlin.math.round(region.width * margin).toInt()
+        val dy = kotlin.math.round(region.height * margin).toInt()
+        return PixelRect(
+            left = (region.left - dx).coerceAtLeast(bounds.left),
+            top = (region.top - dy).coerceAtLeast(bounds.top),
+            right = (region.right + dx).coerceAtMost(bounds.right),
+            bottom = (region.bottom + dy).coerceAtMost(bounds.bottom),
+        )
+    }
 }
