@@ -17,6 +17,8 @@ Classical computer vision + small OCR models, no cloud LLM, fully offline. Point
 front of a Chinese resident ID card to read the name, sex, ethnicity, date of birth, address and
 ID number. A PoC.
 
+<p align="center"><img src="docs/images/scan-live-results.jpg" width="320" alt="Scanning the fictional demo card: fields appear live, the ID number is masked and flagged as a checksum mismatch"></p>
+
 - **No LLM, no network.** OpenCV for the image steps, two PP-OCRv5 models for text detection and
   recognition, hand-written rules for the fields; the app has no `INTERNET` permission.
   [How it works](docs/architecture.md#techniques-used-no-llm)
