@@ -1,0 +1,43 @@
+[versions]
+# AGP, Kotlin and Gradle (wrapper) match TangemUnichainHelper, which builds in the same container
+# and with CodeQL.
+agp = "9.5.3"
+# Kept below 2.4.30: CodeQL 2.27.6 cannot analyse newer Kotlin ("Kotlin version 2.5.0 is too
+# recent"). Raise it when a CodeQL release supports the newer version.
+kotlin = "2.4.21"
+# camera-compose 1.7.0 needs Compose UI 1.11.2 or later. 2026.06.01 (UI 1.11.4, Material 3 1.4.0) is
+# the newest BOM whose artifacts still compile against SDK 36: Compose UI 1.12+/1.13 and Material 3
+# 1.5 declare minCompileSdk 37.
+composeBom = "2026.06.01"
+activityCompose = "1.13.0"
+# camera-compose 1.7.0 needs lifecycle-runtime 2.10.0 or later; the 2.11 Compose artifacts declare
+# minCompileSdk 37.
+lifecycle = "2.10.0"
+camerax = "1.7.0"
+# Used directly (StateFlow, awaitCancellation). Same version as TangemUnichainHelper.
+coroutines = "1.11.0"
+junit = "4.13.2"
+
+[libraries]
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-ktx = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
+
+androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-compose = { group = "androidx.camera", name = "camera-compose", version.ref = "camerax" }
+
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
