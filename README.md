@@ -47,6 +47,38 @@ cd android_offline_ocr_on_id_card
 
 Details: [docs/development.md](docs/development.md).
 
+## Use as a library
+
+The three library modules are published on [JitPack](https://jitpack.io/#Blackmesa-Canteen/android_offline_ocr_on_id_card)
+from each release tag starting with the first release after 1.0.0. Add the repository in
+`settings.gradle.kts`:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+```
+
+Then pick one module (each brings the ones below it; replace `<tag>` with a release tag such as
+`v1.1.0`):
+
+```kotlin
+implementation("com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:idcard-ppocr:<tag>")
+```
+
+| Artifact | What you get |
+| -------- | ------------ |
+| `idcard-core` | The rules only: ID number checksum, front and back parsers, multi-frame voting. Plain Kotlin/JVM, no Android. |
+| `idcard-scanner` | Android: the ports (`OcrEngine`, `CardRectifier`, ...) and the `IdCardScanner` use case; bring your own OCR engine. |
+| `idcard-ppocr` | Android: the offline engine (PP-OCRv5 on ONNX Runtime, OpenCV rectifier and quality gate), models included (AAR about 19 MB; ONNX Runtime and OpenCV come as dependencies), `arm64-v8a` only. |
+
+The Android modules need minSdk 26 and compileSdk 34 or later. API and contracts:
+[docs/architecture.md](docs/architecture.md#modules-and-packages).
+
 ## Privacy
 
 Camera permission only; no network, analytics or crash reporting; backup off. `FLAG_SECURE` on

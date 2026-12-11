@@ -43,6 +43,37 @@ cd android_offline_ocr_on_id_card
 
 详见 [docs/development.md](docs/development.md)（英文）。
 
+## 作为库使用
+
+三个库模块从 1.0.0 之后的第一个版本起，按每个发布标签在
+[JitPack](https://jitpack.io/#Blackmesa-Canteen/android_offline_ocr_on_id_card) 上发布。在
+`settings.gradle.kts` 中添加仓库：
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+```
+
+然后选一个模块（会带上它下面的模块；把 `<tag>` 换成发布标签，例如 `v1.1.0`）：
+
+```kotlin
+implementation("com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:idcard-ppocr:<tag>")
+```
+
+| 构件 | 内容 |
+| ---- | ---- |
+| `idcard-core` | 只有规则：身份号码校验、正反面解析、多帧投票。纯 Kotlin/JVM，不依赖 Android。 |
+| `idcard-scanner` | Android：端口（`OcrEngine`、`CardRectifier` 等）和 `IdCardScanner` 用例；OCR 引擎自备。 |
+| `idcard-ppocr` | Android：离线引擎（基于 ONNX Runtime 的 PP-OCRv5、OpenCV 矫正和质量门），含模型（AAR 约 19 MB；ONNX Runtime 和 OpenCV 作为依赖引入），仅 `arm64-v8a`。 |
+
+Android 模块要求 minSdk 26、compileSdk 34 或更高。API 和约定见
+[docs/architecture.zh-CN.md](docs/architecture.zh-CN.md#modules-and-packages)。
+
 ## 隐私
 
 只申请相机权限；无网络、无统计、无崩溃上报，关闭备份。全程 `FLAG_SECURE`，身份证号默认打码，
