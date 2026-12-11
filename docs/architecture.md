@@ -17,6 +17,23 @@ without the frame or the text ever leaving the phone's memory.
 4. **Verifiable supply chain.** Every model file and dependency is pinned by version and
    checksum, and the build fails on a mismatch.
 
+## Techniques used (no LLM)
+
+The app uses no large language model, vision-language model or other generative AI, and calls no
+cloud AI service. Each step uses a deterministic algorithm or a small, task-specific model:
+
+| Step | Technique | Kind |
+| ---- | --------- | ---- |
+| Find, straighten and check the card | OpenCV: edge detection, contours, polygon fitting, perspective transform, Laplacian sharpness | Classical computer vision, no learned model |
+| Find text lines | PP-OCRv5 mobile detection (DBNet-style, 4.8 MB) + OpenCV post-processing | Small convolutional network that outputs a text-probability map |
+| Read each line | PP-OCRv5 mobile recognition (16.5 MB) with CTC decoding over a fixed character dictionary | Small network that outputs per-character probabilities; it transcribes what is printed and cannot add text |
+| Turn text into fields | Hand-written rules: labels, card layout, GB 11643 checksum, multi-frame voting | No machine learning |
+
+All of it runs on the phone with ONNX Runtime and OpenCV; no data leaves the device.
+
+This is separate from the README's note that the source code was written with AI assistance:
+that note is about how the code was developed, not about what the app runs.
+
 ## Overview
 
 ```mermaid
