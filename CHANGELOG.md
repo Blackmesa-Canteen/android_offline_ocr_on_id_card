@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Gradle dependency verification: the build fails unless the ONNX Runtime, OpenCV and JavaCPP
+  artifacts match their pinned SHA-256 values ([docs/dependency-verification.md](docs/dependency-verification.md)).
+
 ## [1.0.0] - 2026-12-11
 
 The 1.0 rewrite. It shares no code with 0.x. Design:

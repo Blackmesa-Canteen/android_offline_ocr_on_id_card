@@ -45,7 +45,9 @@ Details, the dependency graph and how to plug in another OCR engine:
 
 - Unit tests: `<module>/src/test/`. `:idcard-core` and the scanner pipeline are tested on the JVM
   with fakes; no device needed.
-- All dependency versions: `gradle/libs.versions.toml`.
+- All dependency versions: `gradle/libs.versions.toml`. The SHA-256 of ONNX Runtime, OpenCV and
+  the JavaCPP test libraries is pinned in `gradle/verification-metadata.xml`:
+  [dependency-verification.md](dependency-verification.md).
 
 ## OCR models *(planned)*
 

@@ -70,8 +70,9 @@ only be checked by the maintainer: say so instead of claiming it.
   `.github/workflows/dependabot-auto-merge.yml` and section 5, together.
 - A change to a document that has a `*.zh-CN.md` counterpart: update both in the same pull
   request (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
-  `docs/architecture.md`, `docs/verifying-releases.md`). The issue and pull request templates in `.github/` are
-  bilingual inline; keep both languages in step there too.
+  `docs/architecture.md`, `docs/verifying-releases.md`, `docs/dependency-verification.md`). The
+  issue and pull request templates in `.github/` are bilingual inline; keep both languages in step
+  there too.
 
 ## 4. Where things are
 
@@ -83,7 +84,7 @@ only be checked by the maintainer: say so instead of claiming it.
 - Tests: `<module>/src/test/` (JVM, with fakes); instrumented tests in
   `<module>/src/androidTest/`.
 - Docs: `docs/architecture.md` (design), `docs/development.md` (build, models, toolchain),
-  `docs/third-party-notices.md`, `docs/verifying-releases.md`.
+  `docs/third-party-notices.md`, `docs/verifying-releases.md`, `docs/dependency-verification.md`.
 - `.github/workflows/`: `ci.yml`, `codeql.yml`, `dependency-review.yml`, `scorecard.yml`,
   `release.yml`, `dependabot-auto-merge.yml`.
 
@@ -98,8 +99,13 @@ only be checked by the maintainer: say so instead of claiming it.
   are not required on `main`, and turns auto-merge off when anyone other than Dependabot pushes to
   the PR.
 - **Waits for a human** (the workflow leaves a comment): every major update, and any update of the
-  Android Gradle Plugin, Kotlin, the Gradle wrapper, ONNX Runtime or OpenCV. The last two change
-  what the model sees or computes, so the maintainer checks recognition on a device first.
+  Android Gradle Plugin, Kotlin, the Gradle wrapper, ONNX Runtime, OpenCV or `org.bytedeco` (its
+  unit-test build). ONNX Runtime and OpenCV change what the model sees or computes, so the
+  maintainer checks recognition on a device first.
+- **Checksums:** `gradle/verification-metadata.xml` pins the SHA-256 of `com.microsoft.onnxruntime`,
+  `org.opencv` and `org.bytedeco` and trusts every other group, because Dependabot cannot update
+  that file. Their Dependabot PRs fail CI until a human records and cross-checks the new checksums
+  (`docs/dependency-verification.md`); never widen the trust rule to make a build pass.
 - **Not proposed at all:** Kotlin 2.4.30 and later, because CodeQL, a required check, cannot
   analyse it yet. Entries go in `ignore` in `.github/dependabot.yml`, each with its reason; remove
   one only when its reason no longer holds.
