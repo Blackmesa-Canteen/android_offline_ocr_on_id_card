@@ -16,7 +16,7 @@ a one-person project, so there is no fixed response time.
 
 | Version       | Supported                                                  |
 | ------------- | ---------------------------------------------------------- |
-| Latest 1.x    | yes (not released yet)                                     |
+| Latest 1.x    | yes                                                        |
 | 0.x           | no; withdrawn, see [Legacy versions](#legacy-versions-0x)  |
 | `main`        | best effort                                                |
 

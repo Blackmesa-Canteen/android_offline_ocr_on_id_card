@@ -26,12 +26,12 @@ on the front, and the issuing authority and validity period on the back. A PoC.
 - **Verifiable.** Models pinned by revision and SHA-256; releases come with checksums, an SBOM and
   a build provenance attestation.
 
-> **Status:** 1.0 rewrite in progress, not released yet. The old 0.x app saved camera frames to
-> shared storage and has been withdrawn: see [SECURITY.md](SECURITY.md#legacy-versions-0x).
+> **Upgrading from 0.x?** The old app saved camera frames to shared storage and has been
+> withdrawn: see [SECURITY.md](SECURITY.md#legacy-versions-0x).
 
 ## Install
 
-Android 8.0+, `arm64-v8a`. Once 1.0 is out, download the APK from
+Android 8.0+, `arm64-v8a`. Download the APK from
 [Releases](https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/releases) and
 [verify it](docs/verifying-releases.md).
 

@@ -22,12 +22,12 @@
 - **隐私。** 相机画面和识别结果只在内存中，不写入存储或日志。
 - **可验证。** 模型按版本和 SHA-256 锁定；发布包附带校验和、SBOM 和构建来源证明。
 
-> **状态：** 1.0 重写中，尚未发布。旧版 0.x 会把相机画面存到公共存储，已撤下，见
+> **从 0.x 升级？** 旧版会把相机画面存到公共存储，已撤下，见
 > [SECURITY.zh-CN.md](SECURITY.zh-CN.md#legacy-versions-0x)。
 
 ## 安装
 
-Android 8.0+，`arm64-v8a`。1.0 发布后从
+Android 8.0+，`arm64-v8a`。从
 [Releases](https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card/releases) 下载，
 [校验方法](docs/verifying-releases.zh-CN.md)。
 
