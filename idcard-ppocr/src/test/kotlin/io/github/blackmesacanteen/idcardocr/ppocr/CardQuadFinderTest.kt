@@ -33,7 +33,8 @@ class CardQuadFinderTest {
 
     private val finder = CardQuadFinder(
         OpenCvCardRectifier.DEFAULT_MIN_AREA_FRACTION,
-        OpenCvCardRectifier.DEFAULT_ASPECT_TOLERANCE,
+        OpenCvCardRectifier.DEFAULT_MIN_ASPECT,
+        OpenCvCardRectifier.DEFAULT_MAX_ASPECT,
     )
 
     private fun noisyBackground(width: Int = 1280, height: Int = 800): Mat {
@@ -94,9 +95,53 @@ class CardQuadFinderTest {
     @Test
     fun `rejects a card that is too small`() {
         val image = noisyBackground()
-        // 400 x 252, about 10 % of the frame. / 400 x 252，约占画面的 10%。
-        drawQuad(image, listOf(Pt(400.0, 250.0), Pt(800.0, 250.0), Pt(800.0, 502.0), Pt(400.0, 502.0)))
+        // 200 x 126, about 2.5 % of the frame (the minimum is 5 %).
+        // 200 x 126，约占画面的 2.5%（最小为 5%）。
+        drawQuad(image, listOf(Pt(500.0, 300.0), Pt(700.0, 300.0), Pt(700.0, 426.0), Pt(500.0, 426.0)))
         assertNull(finder.find(image))
+        image.release()
+    }
+
+    @Test
+    fun `finds a card rotated by 35 degrees with the long side as width`() {
+        val image = noisyBackground()
+        // A 600 x 378 card (ID-1 ratio) centred at (640, 400), rotated 35° clockwise.
+        // 一张 600 x 378（ID-1 比例）的卡片，中心在 (640, 400)，顺时针旋转 35°。
+        val angle = Math.toRadians(35.0)
+        val (c, s) = kotlin.math.cos(angle) to kotlin.math.sin(angle)
+        val truth = listOf(-300.0 to -189.0, 300.0 to -189.0, 300.0 to 189.0, -300.0 to 189.0).map { (x, y) ->
+            Pt(640 + x * c - y * s, 400 + x * s + y * c)
+        }
+        val polygon = MatOfPoint(*truth.map { Point(it.x, it.y) }.toTypedArray())
+        Imgproc.fillPoly(image, listOf(polygon), Scalar(205.0, 210.0, 215.0))
+        polygon.release()
+        val found = finder.find(image)
+        assertNotNull(found)
+        found!!.zip(truth).forEach { (f, t) ->
+            assertTrue("corner $f too far from $t", Geometry.distance(f, t) <= 8.0)
+        }
+        image.release()
+    }
+
+    @Test
+    fun `finds a card with notches in its outline through its convex hull`() {
+        // Light background; two notches of background colour cut into the card's edge, so the
+        // outline is not a quadrilateral but its convex hull is.
+        // 浅色背景；两处背景色的缺口切入卡片边缘，因此轮廓不是四边形，但其凸包是。
+        val image = Mat(800, 1280, CvType.CV_8UC3, Scalar(225.0, 225.0, 225.0))
+        val truth = listOf(Pt(240.0, 150.0), Pt(1040.0, 150.0), Pt(1040.0, 654.0), Pt(240.0, 654.0))
+        val polygon = MatOfPoint(*truth.map { Point(it.x, it.y) }.toTypedArray())
+        Imgproc.fillPoly(image, listOf(polygon), Scalar(160.0, 160.0, 160.0))
+        polygon.release()
+        // Notches: background colour over parts of the top and right edges.
+        // 缺口：用背景色覆盖上边和右边的一部分。
+        Imgproc.rectangle(image, Point(500.0, 140.0), Point(700.0, 200.0), Scalar(225.0, 225.0, 225.0), -1)
+        Imgproc.rectangle(image, Point(990.0, 300.0), Point(1050.0, 450.0), Scalar(225.0, 225.0, 225.0), -1)
+        val found = finder.find(image)
+        assertNotNull(found)
+        found!!.zip(truth).forEach { (f, t) ->
+            assertTrue("corner $f too far from $t", Geometry.distance(f, t) <= 8.0)
+        }
         image.release()
     }
 }

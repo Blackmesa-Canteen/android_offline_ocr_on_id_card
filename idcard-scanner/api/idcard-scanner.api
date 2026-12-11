@@ -7,6 +7,13 @@ public abstract interface class io/github/blackmesacanteen/idcardocr/scanner/Car
 	public abstract fun rectify (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/RectifiedCard;
 }
 
+public final class io/github/blackmesacanteen/idcardocr/scanner/FallbackCardRectifier : io/github/blackmesacanteen/idcardocr/scanner/CardRectifier, java/lang/AutoCloseable {
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;)V
+	public synthetic fun <init> (Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;Lio/github/blackmesacanteen/idcardocr/scanner/CardRectifier;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public fun rectify (Landroid/graphics/Bitmap;)Lio/github/blackmesacanteen/idcardocr/scanner/RectifiedCard;
+}
+
 public final class io/github/blackmesacanteen/idcardocr/scanner/FrameHint : java/lang/Enum {
 	public static final field GLARE Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;
 	public static final field HOLD_STILL Lio/github/blackmesacanteen/idcardocr/scanner/FrameHint;

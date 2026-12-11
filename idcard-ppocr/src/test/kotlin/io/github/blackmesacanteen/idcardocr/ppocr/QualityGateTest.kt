@@ -106,7 +106,7 @@ class QualityGateTest {
 
     @Test
     fun `sharpness weight scales between the thresholds`() {
-        val q = defaults.judge(QualityMeasures(meanLuminance = 150.0, glareFraction = 0.0, laplacianVariance = 125.0))
+        val q = defaults.judge(QualityMeasures(meanLuminance = 150.0, glareFraction = 0.0, laplacianVariance = 75.0))
         assertTrue(q.accepted)
         assertEquals(0.5, q.sharpness, 1e-9)
     }

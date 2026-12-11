@@ -8,12 +8,12 @@ import io.github.blackmesacanteen.idcardocr.scanner.RectifiedCard
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.Mat
+import org.opencv.core.MatOfInt
 import org.opencv.core.MatOfPoint
 import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point as CvPoint
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
-import kotlin.math.abs
 
 /**
  * A [CardRectifier] that finds the card's outline with classical computer vision and warps it to
@@ -21,13 +21,24 @@ import kotlin.math.abs
  *
  * The method is the usual document-scanner pipeline (for example A. Rosebrock, "How to Build a
  * Kick-Ass Mobile Document Scanner in Just 5 Minutes", PyImageSearch, 2014): grey scale →
- * Gaussian blur → Canny edges (Canny, IEEE TPAMI 1986) → dilation to close small gaps →
- * contours (Suzuki and Abe, CVGIP 1985, `findContours`) → polygon approximation
- * (Douglas–Peucker, `approxPolyDP` with ε = 2 % of the perimeter) → the largest convex
- * quadrilateral whose area is at least [minAreaFraction] of the frame and whose side ratio is
- * within [aspectTolerance] of ISO/IEC 7810 ID-1 (85.6 : 54) → corners ordered → perspective
- * warp (`warpPerspective`, bicubic). Edges are searched on a copy scaled to at most
- * 640 px wide, which is enough for the card outline and keeps it fast.
+ * 5 × 5 Gaussian blur → Canny edges (50/150; Canny, IEEE TPAMI 1986) → one 3 × 3 dilation to
+ * close small gaps → outer contours (Suzuki and Abe, CVGIP 1985, `findContours`) → their convex
+ * hulls, largest first → polygon approximation of the hull (Douglas–Peucker, `approxPolyDP` with
+ * ε = 2 % of the perimeter) → the first convex quadrilateral whose area is at least
+ * [minAreaFraction] of the frame and whose long side over short side is within
+ * [minAspect]..[maxAspect] (ISO/IEC 7810 ID-1 is 85.6 : 54 ≈ 1.59) → corners ordered with the
+ * long side as the width → perspective warp (`warpPerspective`, bicubic). Edges are searched on a
+ * copy whose longer side is at most 960 px.
+ *
+ * The convex hull matters on light backgrounds: a light card on a light table gives a broken
+ * outline whose own contour area is tiny, so ranking by contour area picks something else, while
+ * its hull is still the card. Ordering the corners by angle around their centre, long side
+ * first, keeps in-plane rotation of any angle below 90° correct. These parameters come from a
+ * local evaluation (`tools/eval`, limited evidence: one fictional card, synthetic capture
+ * variants): hull ranking raised the share of frames where the card was found from 60 % to
+ * 68 %; it is found on 83–91 % of dark backgrounds but only 34–39 % of light ones, so the app
+ * falls back to the unrectified frame
+ * ([io.github.blackmesacanteen.idcardocr.scanner.FallbackCardRectifier]).
  *
  * The default output, 856 × 540, is 10 px per millimetre of the card: the smallest print (about
  * 2.5–3 mm high) gets roughly 25–30 px, close to the recogniser's 48 px input height, and the
@@ -45,12 +56,19 @@ import kotlin.math.abs
  * [outputWidth] × [outputHeight] 图像。不使用学习模型。
  *
  * 方法是常见的文档扫描流程（例如 A. Rosebrock，"How to Build a Kick-Ass Mobile Document Scanner in
- * Just 5 Minutes"，PyImageSearch，2014）：灰度 → 高斯模糊 → Canny 边缘（Canny，IEEE TPAMI 1986）→
- * 膨胀以闭合小缺口 → 轮廓（Suzuki 与 Abe，CVGIP 1985，`findContours`）→ 多边形近似（Douglas–Peucker，
- * `approxPolyDP`，ε 为周长的 2%）→ 选出最大的凸四边形，要求其面积至少为画面的 [minAreaFraction]，且边长
- * 比与 ISO/IEC 7810 ID-1（85.6 : 54）的偏差在 [aspectTolerance] 以内 → 排序角点 → 透视变换
- * （`warpPerspective`，双三次插值）。边缘在缩放到最宽 640 px 的副本上查找，足以找到卡片
- * 轮廓且速度快。
+ * Just 5 Minutes"，PyImageSearch，2014）：灰度 → 5 × 5 高斯模糊 → Canny 边缘（50/150；Canny，
+ * IEEE TPAMI 1986）→ 一次 3 × 3 膨胀以闭合小缺口 → 外轮廓（Suzuki 与 Abe，CVGIP 1985，
+ * `findContours`）→ 取其凸包，按面积从大到小 → 对凸包做多边形近似（Douglas–Peucker，`approxPolyDP`，
+ * ε 为周长的 2%）→ 选出第一个凸四边形，要求其面积至少为画面的 [minAreaFraction]，且长边与短边之比在
+ * [minAspect]..[maxAspect] 之内（ISO/IEC 7810 ID-1 为 85.6 : 54 ≈ 1.59）→ 以长边为宽排序角点 →
+ * 透视变换（`warpPerspective`，双三次插值）。边缘在长边最多 960 px 的副本上查找。
+ *
+ * 凸包对浅色背景很重要：浅色卡片放在浅色桌面上时轮廓会断开，其自身的轮廓面积很小，按轮廓面积排序会
+ * 选中别的东西，而它的凸包仍然是卡片。按角点绕中心的角度排序并以长边为宽，可以正确处理小于 90° 的
+ * 任意平面内旋转。这些参数来自本地评估（`tools/eval`，证据有限：一张虚构卡片及合成的拍摄变体）：按
+ * 凸包排序使找到卡片的帧比例从 60% 提高到 68%；深色背景上能找到 83–91%，浅色背景上只有 34–39%，
+ * 因此应用在找不到时退回到未矫正的帧
+ * （[io.github.blackmesacanteen.idcardocr.scanner.FallbackCardRectifier]）。
  *
  * 默认输出 856 × 540，即卡片上每毫米 10 px：最小的字（约 2.5–3 mm 高）约有 25–30 px，接近识别器 48 px
  * 的输入高度，检测输入也保持较小（864 × 544，见 [PpOcrEngine]）。
@@ -65,8 +83,10 @@ import kotlin.math.abs
  * @param outputHeight height of the upright card in pixels. / 摆正后卡片的高度（像素）。
  * @param minAreaFraction the smallest card area accepted, as a fraction of the frame. / 可接受的
  *   最小卡片面积，占画面的比例。
- * @param aspectTolerance the largest accepted relative deviation of the side ratio from ID-1. /
- *   边长比相对 ID-1 的最大允许偏差（相对值）。
+ * @param minAspect the smallest accepted long side over short side. / 可接受的长边与短边之比的
+ *   最小值。
+ * @param maxAspect the largest accepted long side over short side. / 可接受的长边与短边之比的
+ *   最大值。
  * @throws IllegalArgumentException if a parameter is out of range. / 参数超出范围时抛出。
  * @throws IllegalStateException if OpenCV's native library cannot be loaded. / 无法加载 OpenCV
  *   原生库时抛出。
@@ -75,9 +95,10 @@ public class OpenCvCardRectifier(
     private val outputWidth: Int = DEFAULT_OUTPUT_WIDTH,
     private val outputHeight: Int = DEFAULT_OUTPUT_HEIGHT,
     minAreaFraction: Double = DEFAULT_MIN_AREA_FRACTION,
-    aspectTolerance: Double = DEFAULT_ASPECT_TOLERANCE,
+    minAspect: Double = DEFAULT_MIN_ASPECT,
+    maxAspect: Double = DEFAULT_MAX_ASPECT,
 ) : CardRectifier {
-    private val finder = CardQuadFinder(minAreaFraction, aspectTolerance)
+    private val finder = CardQuadFinder(minAreaFraction, minAspect, maxAspect)
 
     init {
         require(outputWidth > 0 && outputHeight > 0) { "output size must be positive" }
@@ -141,26 +162,36 @@ public class OpenCvCardRectifier(
         public const val DEFAULT_OUTPUT_HEIGHT: Int = 540
 
         /**
-         * The card must cover at least 30 % of the frame (the app crops the frame to a card-sized
-         * guide first).
+         * The card must cover at least 5 % of the frame (local evaluation, `tools/eval`, limited
+         * evidence; it keeps small or distant cards, which the quality gate then judges).
          *
-         * 卡片至少要覆盖画面的 30%（应用会先把画面裁剪到卡片大小的取景框）。
+         * 卡片至少要覆盖画面的 5%（本地评估，`tools/eval`，证据有限；保留较小或较远的卡片，再由质量门
+         * 判断）。
          */
-        public const val DEFAULT_MIN_AREA_FRACTION: Double = 0.3
+        public const val DEFAULT_MIN_AREA_FRACTION: Double = 0.05
 
         /**
-         * The side ratio may deviate by 20 % from 85.6 : 54, to allow for perspective.
+         * Smallest long side over short side; ID-1 is about 1.59 and perspective changes the
+         * ratio (local evaluation, `tools/eval`, limited evidence).
          *
-         * 边长比可以与 85.6 : 54 相差 20%，以容许透视变形。
+         * 长边与短边之比的最小值；ID-1 约为 1.59，透视会改变该比值（本地评估，`tools/eval`，证据
+         * 有限）。
          */
-        public const val DEFAULT_ASPECT_TOLERANCE: Double = 0.2
+        public const val DEFAULT_MIN_ASPECT: Double = 1.25
 
         /**
-         * Edges are searched on a copy at most this wide.
+         * Largest long side over short side (local evaluation, `tools/eval`, limited evidence).
          *
-         * 在最宽为此值的副本上查找边缘。
+         * 长边与短边之比的最大值（本地评估，`tools/eval`，证据有限）。
          */
-        internal const val WORKING_WIDTH: Int = 640
+        public const val DEFAULT_MAX_ASPECT: Double = 2.0
+
+        /**
+         * Edges are searched on a copy whose longer side is at most this.
+         *
+         * 在长边不超过此值的副本上查找边缘。
+         */
+        internal const val WORKING_LONG_SIDE: Int = 960
     }
 }
 
@@ -201,11 +232,12 @@ internal fun warpCard(src: Mat, corners: List<Pt>, width: Int, height: Int, dst:
  */
 internal class CardQuadFinder(
     private val minAreaFraction: Double,
-    private val aspectTolerance: Double,
+    private val minAspect: Double,
+    private val maxAspect: Double,
 ) {
     init {
         require(minAreaFraction in 0.0..1.0) { "minAreaFraction must be in 0..1" }
-        require(aspectTolerance in 0.0..1.0) { "aspectTolerance must be in 0..1" }
+        require(minAspect >= 1.0 && maxAspect >= minAspect) { "need 1 <= minAspect <= maxAspect" }
     }
 
     /**
@@ -216,7 +248,7 @@ internal class CardQuadFinder(
      * @param bgr the frame, `CV_8UC3`. / 帧，`CV_8UC3`。
      */
     fun find(bgr: Mat): List<Pt>? {
-        val scale = minOf(1.0, OpenCvCardRectifier.WORKING_WIDTH.toDouble() / bgr.cols())
+        val scale = minOf(1.0, OpenCvCardRectifier.WORKING_LONG_SIDE.toDouble() / maxOf(bgr.cols(), bgr.rows()))
         val small = Mat()
         val gray = Mat()
         val edges = Mat()
@@ -233,19 +265,29 @@ internal class CardQuadFinder(
             Imgproc.GaussianBlur(gray, gray, Size(5.0, 5.0), 0.0)
             Imgproc.Canny(gray, edges, CANNY_LOW, CANNY_HIGH)
             Imgproc.dilate(edges, edges, kernel)
-            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
             val minArea = minAreaFraction * small.rows() * small.cols()
-            val candidates = contours
-                .map { it to Imgproc.contourArea(it) }
-                .filter { it.second >= minArea }
-                .sortedByDescending { it.second }
-            for ((contour, _) in candidates) {
-                val quad = quadrilateral(contour) ?: continue
-                if (Geometry.polygonArea(quad) < minArea) continue
-                if (!hasCardAspect(quad)) continue
-                return quad.map { Pt(it.x / scale, it.y / scale) }
+            // Rank by convex-hull area: a broken outline (light card on a light background) has
+            // a tiny contour area but a card-sized hull. Only the largest few are examined.
+            // 按凸包面积排序：断开的轮廓（浅色背景上的浅色卡片）轮廓面积很小，但凸包与卡片一样大。
+            // 只检查最大的几个。
+            val hulls = contours.map { convexHull(it) }
+            try {
+                val candidates = hulls
+                    .map { it to Imgproc.contourArea(it) }
+                    .sortedByDescending { it.second }
+                    .take(MAX_CANDIDATES)
+                for ((hull, area) in candidates) {
+                    if (area < minArea) break
+                    val quad = quadrilateral(hull) ?: continue
+                    val aspect = Geometry.longOverShortSide(quad)
+                    if (aspect < minAspect || aspect > maxAspect) continue
+                    return quad.map { Pt(it.x / scale, it.y / scale) }
+                }
+                return null
+            } finally {
+                hulls.forEach { it.release() }
             }
-            return null
         } finally {
             small.release()
             gray.release()
@@ -257,9 +299,26 @@ internal class CardQuadFinder(
     }
 
     /**
-     * The contour approximated by a convex quadrilateral, corners ordered; null otherwise.
+     * The convex hull of [contour], as a new [MatOfPoint] the caller releases.
      *
-     * 用凸四边形近似的轮廓，角点已排序；否则为 null。
+     * [contour] 的凸包，以新的 [MatOfPoint] 返回，由调用方释放。
+     */
+    private fun convexHull(contour: MatOfPoint): MatOfPoint {
+        val indices = MatOfInt()
+        try {
+            Imgproc.convexHull(contour, indices)
+            val points = contour.toArray()
+            return MatOfPoint(*indices.toArray().map { points[it] }.toTypedArray())
+        } finally {
+            indices.release()
+        }
+    }
+
+    /**
+     * The polygon approximated by a convex quadrilateral, corners ordered long side first;
+     * null otherwise.
+     *
+     * 用凸四边形近似的多边形，角点按长边优先排序；否则为 null。
      */
     private fun quadrilateral(contour: MatOfPoint): List<Pt>? {
         val curve = MatOfPoint2f(*contour.toArray())
@@ -275,32 +334,20 @@ internal class CardQuadFinder(
             } finally {
                 asInt.release()
             }
-            return Geometry.orderPointsClockwise(points.map { Pt(it.x, it.y) })
+            return Geometry.orderQuadLongSideFirst(points.map { Pt(it.x, it.y) })
         } finally {
             curve.release()
             approx.release()
         }
     }
 
-    /**
-     * Whether the mean width over the mean height of [quad] is within the tolerance of ID-1.
-     *
-     * [quad] 的平均宽度与平均高度之比是否在 ID-1 的容差范围内。
-     */
-    private fun hasCardAspect(quad: List<Pt>): Boolean {
-        val width = (Geometry.distance(quad[0], quad[1]) + Geometry.distance(quad[3], quad[2])) / 2
-        val height = (Geometry.distance(quad[0], quad[3]) + Geometry.distance(quad[1], quad[2])) / 2
-        if (height <= 0.0) return false
-        return abs(width / height / ID1_ASPECT - 1.0) <= aspectTolerance
-    }
-
     companion object {
         /**
-         * ISO/IEC 7810 ID-1: 85.6 mm × 54 mm.
+         * How many of the largest hulls are examined (as in the evaluation).
          *
-         * ISO/IEC 7810 ID-1：85.6 mm × 54 mm。
+         * 检查最大的几个凸包（与评估相同）。
          */
-        const val ID1_ASPECT: Double = 85.6 / 54.0
+        const val MAX_CANDIDATES: Int = 5
 
         /**
          * Canny hysteresis thresholds on the blurred 8-bit grey image (common document-scanner

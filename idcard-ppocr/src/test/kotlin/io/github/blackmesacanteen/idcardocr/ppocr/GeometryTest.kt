@@ -76,4 +76,28 @@ class GeometryTest {
         assertEquals(12.0, Geometry.polygonArea(square), 1e-9)
         assertEquals(14.0, Geometry.polygonPerimeter(square), 1e-9)
     }
+
+    @Test
+    fun `orders a rotated quad long side first`() {
+        // A 4 x 2 rectangle rotated by about 45°: the sum/diff rule would mislabel it.
+        // 约旋转 45° 的 4 x 2 矩形：和/差规则会标错。
+        val a = Pt(0.0, 0.0)
+        val b = Pt(2.83, 2.83)
+        val c = Pt(1.41, 4.24)
+        val d = Pt(-1.41, 1.41)
+        val ordered = Geometry.orderQuadLongSideFirst(listOf(c, a, d, b))
+        assertEquals(listOf(a, b, c, d), ordered)
+        assertEquals(2.0, Geometry.longOverShortSide(ordered), 0.01)
+    }
+
+    @Test
+    fun `portrait quad is turned so the long side is the width`() {
+        val tl = Pt(0.0, 0.0)
+        val tr = Pt(50.0, 0.0)
+        val br = Pt(50.0, 80.0)
+        val bl = Pt(0.0, 80.0)
+        val ordered = Geometry.orderQuadLongSideFirst(listOf(tl, tr, br, bl))
+        assertEquals(listOf(tr, br, bl, tl), ordered)
+        assertEquals(1.6, Geometry.longOverShortSide(ordered), 1e-9)
+    }
 }
