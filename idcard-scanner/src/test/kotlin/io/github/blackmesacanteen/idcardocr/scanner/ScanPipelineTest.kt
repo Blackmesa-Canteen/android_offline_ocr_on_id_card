@@ -5,6 +5,7 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.CardField
 import io.github.blackmesacanteen.idcardocr.core.idcard.FrameVoter
 import io.github.blackmesacanteen.idcardocr.core.idcard.Gender
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdNumberError
 import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
 import io.github.blackmesacanteen.idcardocr.core.ocr.TextLine
 import org.junit.Assert.assertEquals
@@ -72,11 +73,25 @@ class ScanPipelineTest {
     private var engineLines: () -> List<TextLine> = { cardLines }
     private var rectifyResult: (FakeImage) -> FakeImage? = { it }
     private var quality = FrameQuality.ACCEPTED
+    private var steady = true
+    private var rectifyCalls = 0
+
+    /**
+     * Fake monotonic clock in nanoseconds; tests advance it by hand.
+     *
+     * 以纳秒为单位的假单调时钟；测试中手动推进。
+     */
+    private var now = 1_000_000_000L
 
     private fun pipeline(
         closeables: List<AutoCloseable> = emptyList(),
+        timeoutNanos: Long = TIMEOUT_NANOS,
     ) = ScanPipeline<FakeImage>(
-        rectify = { rectifyResult(it) },
+        isSteady = { steady },
+        rectify = {
+            rectifyCalls++
+            rectifyResult(it)
+        },
         checkQuality = { quality },
         recognize = {
             recognizeCalls++
@@ -86,7 +101,118 @@ class ScanPipelineTest {
         parser = IdCardFrontParser(clock),
         voter = FrameVoter(),
         closeables = closeables,
+        timeoutNanos = timeoutNanos,
+        nanoTime = { now },
     )
+
+    /**
+     * [cardLines] with the ID number replaced by [id].
+     *
+     * 把 [cardLines] 中的身份号码替换为 [id]。
+     */
+    private fun linesWithId(id: String) = cardLines.map {
+        if (it.text.startsWith("公民身份号码")) it.copy(text = "公民身份号码$id") else it
+    }
+
+    @Test
+    fun `leading values are reported before they are stable`() {
+        val scanner = pipeline()
+        val progress = scanner.process(frame) as ScanProgress.InProgress
+        val partial = progress.partial
+        assertEquals("张三", partial.card.name)
+        assertEquals("北京市东城区某某街道幸福路1号", partial.card.address)
+        assertEquals(ID_NUMBER, partial.card.idNumber?.value)
+        assertEquals(1.0, partial.votes.getValue(CardField.NAME).share, 1e-9)
+        assertFalse(partial.votes.getValue(CardField.NAME).isStable)
+    }
+
+    @Test
+    fun `an ID number failing the checksum is kept with its error`() {
+        val scanner = pipeline()
+        engineLines = { linesWithId(BAD_CHECKSUM_ID) }
+        repeat(3) { scanner.process(frame) }
+        val progress = scanner.process(frame) as ScanProgress.InProgress
+        val invalid = progress.partial.card.invalidIdNumber
+        assertEquals(BAD_CHECKSUM_ID, invalid?.text)
+        assertEquals(IdNumberError.CHECKSUM, invalid?.error)
+        assertFalse(progress.partial.toString().contains(BAD_CHECKSUM_ID))
+        assertFalse(CardField.ID_NUMBER in progress.stableFields)
+    }
+
+    @Test
+    fun `times out from the first accepted frame with what was read`() {
+        val scanner = pipeline()
+        engineLines = { linesWithId(BAD_CHECKSUM_ID) }
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+        now += TIMEOUT_NANOS - 1
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+        now += 1
+        val timedOut = scanner.process(frame) as ScanProgress.TimedOut
+        assertEquals(setOf(CardField.ID_NUMBER), timedOut.missing)
+        assertEquals(FrameHint.NONE, timedOut.lastHint)
+        assertEquals("张三", timedOut.partial.card.name)
+        assertEquals(IdNumberError.CHECKSUM, timedOut.partial.card.invalidIdNumber?.error)
+        // The vote and the clock start over.
+        // 投票和计时重新开始。
+        val next = scanner.process(frame) as ScanProgress.InProgress
+        assertEquals(emptySet<CardField>(), next.stableFields)
+        now += TIMEOUT_NANOS - 1
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+    }
+
+    @Test
+    fun `rejected frames do not start the clock`() {
+        val scanner = pipeline()
+        quality = FrameQuality(accepted = false, hint = FrameHint.GLARE)
+        repeat(3) {
+            assertEquals(ScanProgress.Rejected(FrameHint.GLARE), scanner.process(frame))
+            now += TIMEOUT_NANOS
+        }
+    }
+
+    @Test
+    fun `a rejected frame after the start can time out and reports its hint`() {
+        val scanner = pipeline()
+        scanner.process(frame)
+        rectifyResult = { null }
+        now += TIMEOUT_NANOS
+        val timedOut = scanner.process(frame) as ScanProgress.TimedOut
+        assertEquals(FrameHint.NO_CARD, timedOut.lastHint)
+        assertEquals(VoteResult.REQUIRED_FIELDS, timedOut.missing)
+    }
+
+    @Test
+    fun `reset stops the clock`() {
+        val scanner = pipeline()
+        scanner.process(frame)
+        scanner.reset()
+        now += TIMEOUT_NANOS
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+    }
+
+    @Test
+    fun `a complete result wins over the time-out`() {
+        val scanner = pipeline()
+        repeat(2) { scanner.process(frame) }
+        now += TIMEOUT_NANOS
+        assertTrue(scanner.process(frame) is ScanProgress.Complete)
+    }
+
+    @Test
+    fun `a moving device skips the frame before the rectifier`() {
+        val scanner = pipeline()
+        steady = false
+        assertEquals(ScanProgress.Rejected(FrameHint.HOLD_STILL), scanner.process(frame))
+        assertEquals(0, rectifyCalls)
+        assertEquals(0, recognizeCalls)
+        steady = true
+        assertTrue(scanner.process(frame) is ScanProgress.InProgress)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `a non-positive time-out is rejected`() {
+        pipeline(timeoutNanos = 0)
+    }
 
     @Test
     fun `three readable frames complete the scan`() {
@@ -281,6 +407,15 @@ class ScanPipelineTest {
          * 虚构号码：未分配的地区码 990101，校验位为本测试计算所得。
          */
         const val ID_NUMBER = "990101199001011230"
+
+        /**
+         * [ID_NUMBER] with the check digit 1 instead of 0, so it fails the checksum.
+         *
+         * 把 [ID_NUMBER] 的校验位 0 改为 1，因此无法通过校验。
+         */
+        const val BAD_CHECKSUM_ID = "990101199001011231"
+
+        const val TIMEOUT_NANOS = 15_000_000_000L
 
         fun line(text: String, left: Int, top: Int, right: Int, bottom: Int) = TextLine(
             text,

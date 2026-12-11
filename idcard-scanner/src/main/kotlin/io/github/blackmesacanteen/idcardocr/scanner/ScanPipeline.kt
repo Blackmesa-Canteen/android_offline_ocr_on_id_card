@@ -1,7 +1,9 @@
 package io.github.blackmesacanteen.idcardocr.scanner
 
 import io.github.blackmesacanteen.idcardocr.core.idcard.FrameVoter
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
+import io.github.blackmesacanteen.idcardocr.core.idcard.PartialResult
 import io.github.blackmesacanteen.idcardocr.core.idcard.VoteResult
 import io.github.blackmesacanteen.idcardocr.core.ocr.TextLine
 import java.util.Collections
@@ -21,8 +23,14 @@ import java.util.IdentityHashMap
  *
  * 约定与 [IdCardScanner] 相同：单线程使用，从不写日志，只释放自己拥有的图像（不是输入帧的矫正
  * 图像）。
+ *
+ * @param timeoutNanos how long a scan may take from its first accepted frame; see
+ *   [IdCardScanner]. / 一次扫描从第一帧被接受起可用的时长；见 [IdCardScanner]。
+ * @param nanoTime a monotonic clock in nanoseconds; injectable for tests. / 以纳秒为单位的单调
+ *   时钟；可在测试中注入。
  */
 internal class ScanPipeline<I : Any>(
+    private val isSteady: () -> Boolean = { true },
     private val rectify: (I) -> I?,
     private val checkQuality: (I) -> FrameQuality,
     private val recognize: (I) -> List<TextLine>,
@@ -30,7 +38,27 @@ internal class ScanPipeline<I : Any>(
     private val parser: IdCardFrontParser,
     private val voter: FrameVoter,
     closeables: List<AutoCloseable>,
+    private val timeoutNanos: Long = Long.MAX_VALUE,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) : AutoCloseable {
+    init {
+        require(timeoutNanos > 0) { "timeout must be positive" }
+    }
+
+    /**
+     * When the first accepted frame of the current scan was read ([nanoTime]), or null before it.
+     *
+     * 当前扫描第一帧被接受的时间（[nanoTime]）；在此之前为 null。
+     */
+    private var startedAt: Long? = null
+
+    /**
+     * The last vote of the current scan, kept for [ScanProgress.TimedOut]; memory only.
+     *
+     * 当前扫描的最后一次投票，供 [ScanProgress.TimedOut] 使用；只在内存中。
+     */
+    private var lastVote: VoteResult? = null
+
     /**
      * The ports to close, each once even if it fills several roles.
      *
@@ -49,22 +77,54 @@ internal class ScanPipeline<I : Any>(
      */
     fun process(frame: I): ScanProgress {
         check(!closed) { "scanner is closed" }
-        val card = rectify(frame) ?: return ScanProgress.Rejected(FrameHint.NO_CARD)
+        // Cheapest check first: a frame taken while the phone moves is blurred.
+        // 最便宜的检查放在最前：手机移动时拍到的帧是模糊的。
+        if (!isSteady()) return rejected(FrameHint.HOLD_STILL)
+        val card = rectify(frame) ?: return rejected(FrameHint.NO_CARD)
         val (weight, lines) = try {
             val quality = checkQuality(card)
-            if (!quality.accepted) return ScanProgress.Rejected(quality.hint)
+            if (!quality.accepted) return rejected(quality.hint)
             quality.sharpness to recognize(card)
         } finally {
             // The frame stays the caller's; only a new image made by the rectifier is ours.
             // 帧仍归调用方所有；只有矫正器新建的图像归我们所有。
             if (card !== frame) release(card)
         }
+        // The clock starts when OCR has run on the first accepted frame.
+        // 第一帧被接受并完成 OCR 后开始计时。
+        if (startedAt == null) startedAt = nanoTime()
         val vote = voter.add(parser.parse(lines), weight)
         if (vote.isComplete) {
-            voter.reset()
+            reset()
             return ScanProgress.Complete(vote.card)
         }
-        return ScanProgress.InProgress(vote.stableFields, VoteResult.REQUIRED_FIELDS)
+        lastVote = vote
+        return timedOut(FrameHint.NONE)
+            ?: ScanProgress.InProgress(vote.stableFields, VoteResult.REQUIRED_FIELDS, vote.partial)
+    }
+
+    /**
+     * [ScanProgress.Rejected], or [ScanProgress.TimedOut] if the time is up.
+     *
+     * [ScanProgress.Rejected]；若已超时则为 [ScanProgress.TimedOut]。
+     */
+    private fun rejected(hint: FrameHint): ScanProgress = timedOut(hint) ?: ScanProgress.Rejected(hint)
+
+    /**
+     * If the current scan has run for [timeoutNanos], forgets it and returns
+     * [ScanProgress.TimedOut] with what was read; otherwise null.
+     *
+     * 若当前扫描已运行 [timeoutNanos]，则清除它并返回带有已读内容的 [ScanProgress.TimedOut]；否则
+     * 返回 null。
+     */
+    private fun timedOut(lastHint: FrameHint): ScanProgress.TimedOut? {
+        val start = startedAt ?: return null
+        if (nanoTime() - start < timeoutNanos) return null
+        val vote = lastVote
+        val partial = vote?.partial ?: PartialResult(IdCardFront(), emptyMap())
+        val stable = vote?.stableFields.orEmpty()
+        reset()
+        return ScanProgress.TimedOut(partial, VoteResult.REQUIRED_FIELDS - stable, lastHint)
     }
 
     /**
@@ -74,6 +134,8 @@ internal class ScanPipeline<I : Any>(
      */
     fun reset() {
         voter.reset()
+        startedAt = null
+        lastVote = null
     }
 
     /**
@@ -85,7 +147,7 @@ internal class ScanPipeline<I : Any>(
     override fun close() {
         if (closed) return
         closed = true
-        voter.reset()
+        reset()
         var failure: Exception? = null
         for (closeable in closeables) {
             try {

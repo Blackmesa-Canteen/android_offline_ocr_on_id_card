@@ -105,6 +105,14 @@ public data class IdCardFront(
      * 需要用户在卡面上核对的内容。
      */
     val warnings: Set<ParseWarning> = emptySet(),
+    /**
+     * Text that looks like the ID number but failed validation, with the reason; only when
+     * [idNumber] is null. Personal data, masked in [toString].
+     *
+     * 看起来像身份号码但未通过校验的文本及原因；仅在 [idNumber] 为 null 时存在。属于个人数据，在
+     * [toString] 中脱敏。
+     */
+    val invalidIdNumber: InvalidIdNumber? = null,
 ) {
     /**
      * Masked: names the fields that are present, never their values.
@@ -119,6 +127,7 @@ public data class IdCardFront(
             "birthDate".takeIf { birthDate != null },
             "address".takeIf { address != null },
             "idNumber".takeIf { idNumber != null },
+            "invalidIdNumber".takeIf { invalidIdNumber != null },
         )
         return "IdCardFront(present=$present, warnings=$warnings)"
     }

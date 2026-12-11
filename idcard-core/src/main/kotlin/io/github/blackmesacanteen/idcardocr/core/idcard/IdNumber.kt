@@ -276,3 +276,81 @@ public class IdNumber private constructor(
         }
     }
 }
+
+/**
+ * Text that looks like a citizen identity number (a run of at least 15 digit-like characters)
+ * but is not a valid one, kept so that a UI can say what is wrong with it, for example
+ * "checksum mismatch". Personal data like [IdNumber]: [toString] is masked; use [text] only where
+ * it is really needed (on screen, never in a log). Immutable and safe to share between threads.
+ *
+ * 看起来像公民身份号码（至少 15 个类数字字符的连续串）但无效的文本。保留它是为了让界面能说明问题
+ * 所在，例如"校验位不符"。与 [IdNumber] 一样属于个人数据：[toString] 已脱敏；只在确实需要的地方
+ * （屏幕上，绝不在日志中）使用 [text]。不可变，可安全地在线程间共享。
+ */
+public class InvalidIdNumber(
+    /**
+     * The text as read, normalised like [IdNumber.value] (whitespace removed, full-width digits
+     * and X mapped to ASCII, a final 'x' upper-cased); no character is repaired.
+     *
+     * 读到的文本，按 [IdNumber.value] 的方式规范化（去除空白，全角数字和 X 转为 ASCII，末尾的 'x'
+     * 转为大写）；不修复任何字符。
+     */
+    public val text: String,
+    /**
+     * Why [text] is not a valid number (the first check it fails).
+     *
+     * [text] 不是有效号码的原因（第一个未通过的检查）。
+     */
+    public val error: IdNumberError,
+) {
+    /**
+     * The first six and last four characters, the rest replaced by '*'; all '*' if [text] is
+     * shorter than 11 characters.
+     *
+     * 保留前六位和后四位，其余替换为 '*'；若 [text] 短于 11 个字符则全部替换为 '*'。
+     */
+    public fun masked(): String =
+        if (text.length <= 10) "*".repeat(text.length) else text.take(6) + "*".repeat(text.length - 10) + text.takeLast(4)
+
+    /**
+     * Equal when [text] and [error] are equal.
+     *
+     * [text] 和 [error] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is InvalidIdNumber && other.text == text && other.error == error
+
+    /**
+     * Hash of [text] and [error].
+     *
+     * [text] 与 [error] 的哈希值。
+     */
+    override fun hashCode(): Int = 31 * text.hashCode() + error.hashCode()
+
+    /**
+     * Masked, as [masked], with the error.
+     *
+     * 已脱敏，与 [masked] 相同，并附错误原因。
+     */
+    override fun toString(): String = "InvalidIdNumber(${masked()}, $error)"
+
+    /**
+     * Construction from OCR text.
+     *
+     * 由 OCR 文本构造。
+     */
+    public companion object {
+        /**
+         * The [InvalidIdNumber] for [text], or null if [text] is a valid number as written
+         * ([IdNumber.parse]).
+         *
+         * [text] 对应的 [InvalidIdNumber]；若 [text] 按原样就是有效号码（[IdNumber.parse]），则返回
+         * null。
+         */
+        public fun of(text: String, clock: Clock = Clock.systemDefaultZone()): InvalidIdNumber? =
+            when (val result = IdNumber.parse(text, clock)) {
+                is IdNumberResult.Valid -> null
+                is IdNumberResult.Invalid -> InvalidIdNumber(IdNumber.normalize(text), result.error)
+            }
+    }
+}

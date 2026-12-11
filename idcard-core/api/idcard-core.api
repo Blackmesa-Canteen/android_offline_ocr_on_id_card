@@ -51,6 +51,19 @@ public final class io/github/blackmesacanteen/idcardocr/core/idcard/CardField : 
 	public static fun values ()[Lio/github/blackmesacanteen/idcardocr/core/idcard/CardField;
 }
 
+public final class io/github/blackmesacanteen/idcardocr/core/idcard/FieldVote {
+	public fun <init> (DZ)V
+	public final fun component1 ()D
+	public final fun component2 ()Z
+	public final fun copy (DZ)Lio/github/blackmesacanteen/idcardocr/core/idcard/FieldVote;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/core/idcard/FieldVote;DZILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/core/idcard/FieldVote;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getShare ()D
+	public fun hashCode ()I
+	public final fun isStable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/blackmesacanteen/idcardocr/core/idcard/FrameVoter {
 	public static final field Companion Lio/github/blackmesacanteen/idcardocr/core/idcard/FrameVoter$Companion;
 	public static final field DEFAULT_REQUIRED I
@@ -81,8 +94,8 @@ public final class io/github/blackmesacanteen/idcardocr/core/idcard/Gender$Compa
 
 public final class io/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;Ljava/lang/String;Ljava/time/LocalDate;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;Ljava/util/Set;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;Ljava/lang/String;Ljava/time/LocalDate;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;Ljava/lang/String;Ljava/time/LocalDate;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;Ljava/lang/String;Ljava/time/LocalDate;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;
 	public final fun component3 ()Ljava/lang/String;
@@ -90,14 +103,16 @@ public final class io/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront 
 	public final fun component5 ()Ljava/lang/String;
 	public final fun component6 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;
 	public final fun component7 ()Ljava/util/Set;
-	public final fun copy (Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;Ljava/lang/String;Ljava/time/LocalDate;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;Ljava/util/Set;)Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
-	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;Ljava/lang/String;Ljava/time/LocalDate;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;Ljava/util/Set;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public final fun component8 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber;
+	public final fun copy (Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;Ljava/lang/String;Ljava/time/LocalDate;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber;)Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;Ljava/lang/String;Ljava/time/LocalDate;Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;Ljava/util/Set;Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAddress ()Ljava/lang/String;
 	public final fun getBirthDate ()Ljava/time/LocalDate;
 	public final fun getEthnicity ()Ljava/lang/String;
 	public final fun getGender ()Lio/github/blackmesacanteen/idcardocr/core/idcard/Gender;
 	public final fun getIdNumber ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumber;
+	public final fun getInvalidIdNumber ()Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getWarnings ()Ljava/util/Set;
 	public fun hashCode ()I
@@ -165,6 +180,22 @@ public final class io/github/blackmesacanteen/idcardocr/core/idcard/IdNumberResu
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber {
+	public static final field Companion Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber$Companion;
+	public fun <init> (Ljava/lang/String;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumberError;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdNumberError;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun masked ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber$Companion {
+	public final fun of (Ljava/lang/String;Ljava/time/Clock;)Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber;
+	public static synthetic fun of$default (Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber$Companion;Ljava/lang/String;Ljava/time/Clock;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/core/idcard/InvalidIdNumber;
+}
+
 public final class io/github/blackmesacanteen/idcardocr/core/idcard/ParseWarning : java/lang/Enum {
 	public static final field BIRTH_DATE_MISMATCH Lio/github/blackmesacanteen/idcardocr/core/idcard/ParseWarning;
 	public static final field ETHNICITY_UNRECOGNIZED Lio/github/blackmesacanteen/idcardocr/core/idcard/ParseWarning;
@@ -176,16 +207,32 @@ public final class io/github/blackmesacanteen/idcardocr/core/idcard/ParseWarning
 	public static fun values ()[Lio/github/blackmesacanteen/idcardocr/core/idcard/ParseWarning;
 }
 
+public final class io/github/blackmesacanteen/idcardocr/core/idcard/PartialResult {
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Map;)V
+	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Map;)Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Map;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCard ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public final fun getVotes ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/blackmesacanteen/idcardocr/core/idcard/VoteResult {
 	public static final field Companion Lio/github/blackmesacanteen/idcardocr/core/idcard/VoteResult$Companion;
-	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Set;Z)V
+	public fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Set;ZLio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;)V
+	public synthetic fun <init> (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Set;ZLio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
 	public final fun component2 ()Ljava/util/Set;
 	public final fun component3 ()Z
-	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Set;Z)Lio/github/blackmesacanteen/idcardocr/core/idcard/VoteResult;
-	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/core/idcard/VoteResult;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Set;ZILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/core/idcard/VoteResult;
+	public final fun component4 ()Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
+	public final fun copy (Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Set;ZLio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;)Lio/github/blackmesacanteen/idcardocr/core/idcard/VoteResult;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/core/idcard/VoteResult;Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;Ljava/util/Set;ZLio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;ILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/core/idcard/VoteResult;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCard ()Lio/github/blackmesacanteen/idcardocr/core/idcard/IdCardFront;
+	public final fun getPartial ()Lio/github/blackmesacanteen/idcardocr/core/idcard/PartialResult;
 	public final fun getStableFields ()Ljava/util/Set;
 	public fun hashCode ()I
 	public final fun isComplete ()Z
