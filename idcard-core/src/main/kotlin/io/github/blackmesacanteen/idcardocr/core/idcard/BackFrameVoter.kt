@@ -11,22 +11,84 @@ package io.github.blackmesacanteen.idcardocr.core.idcard
  * @property partial the leading value of every field, stable or not, with its vote. / 每个字段的
  *   领先值（不论是否稳定）及其得票。
  */
-public data class BackVoteResult(
-    val card: IdCardBack,
-    val stableFields: Set<BackField>,
-    val isComplete: Boolean,
-    val partial: BackPartialResult,
-)
+public class BackVoteResult(
+    public val card: IdCardBack,
+    public val stableFields: Set<BackField>,
+    public val isComplete: Boolean,
+    public val partial: BackPartialResult,
+) {
+    /**
+     * Equal when all properties are equal.
+     *
+     * 所有属性都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is BackVoteResult && card == other.card && stableFields == other.stableFields &&
+            isComplete == other.isComplete && partial == other.partial
+
+    /**
+     * Hash of all properties.
+     *
+     * 所有属性的哈希值。
+     */
+    override fun hashCode(): Int {
+        var result = card.hashCode()
+        result = 31 * result + stableFields.hashCode()
+        result = 31 * result + isComplete.hashCode()
+        result = 31 * result + partial.hashCode()
+        return result
+    }
+
+    /**
+     * Masked through [IdCardBack.toString].
+     *
+     * 经由 [IdCardBack.toString] 脱敏。
+     */
+    override fun toString(): String =
+        "BackVoteResult(card=$card, stableFields=$stableFields, isComplete=$isComplete, partial=$partial)"
+}
 
 /**
  * The leading value of every back field that has been read, and its vote.
  *
  * 每个已读到的背面字段的领先值及其得票。
  */
-public data class BackPartialResult(
-    val card: IdCardBack,
-    val votes: Map<BackField, FieldVote>,
-)
+public class BackPartialResult(
+    /**
+     * The leading values.
+     *
+     * 领先的值。
+     */
+    public val card: IdCardBack,
+    /**
+     * For each field that has a value in [card], how it was voted.
+     *
+     * [card] 中有值的每个字段的投票情况。
+     */
+    public val votes: Map<BackField, FieldVote>,
+) {
+    /**
+     * Equal when [card] and [votes] are equal.
+     *
+     * [card] 和 [votes] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is BackPartialResult && card == other.card && votes == other.votes
+
+    /**
+     * Hash of [card] and [votes].
+     *
+     * [card] 与 [votes] 的哈希值。
+     */
+    override fun hashCode(): Int = 31 * card.hashCode() + votes.hashCode()
+
+    /**
+     * Masked through [IdCardBack.toString].
+     *
+     * 经由 [IdCardBack.toString] 脱敏。
+     */
+    override fun toString(): String = "BackPartialResult(card=$card, votes=$votes)"
+}
 
 /**
  * Votes on the back side across frames, like [FrameVoter] does for the front: a field is stable

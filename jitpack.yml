@@ -1,0 +1,12 @@
+# JitPack builds the three libraries from a tag (https://docs.jitpack.io/building/).
+# The Gradle build needs JDK 21. JitPack sets ANDROID_HOME (https://docs.jitpack.io/android/);
+# AGP downloads the missing SDK platform (37.1). The models are downloaded and checked by SHA-256
+# like in any other build. Tests and lint run in CI, not here.
+#
+# JitPack 从标签构建三个库。Gradle 构建需要 JDK 21。JitPack 会设置 ANDROID_HOME；缺少的 SDK
+# 平台（37.1）由 AGP 下载。模型与其他构建一样下载并按 SHA-256 校验。测试和 lint 在 CI 中运行，
+# 这里不运行。
+jdk:
+  - openjdk21
+install:
+  - ./gradlew publishToMavenLocal -x test -x lint --stacktrace

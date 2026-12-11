@@ -62,49 +62,49 @@ public enum class ParseWarning {
  *
  * [toString] 不输出个人数据，以免该对象意外进入日志。不可变，可安全地在线程间共享。
  */
-public data class IdCardFront(
+public class IdCardFront(
     /**
      * 姓名: two or more Han characters, optionally with middle dots.
      *
      * 姓名：两个或以上汉字，可含间隔点。
      */
-    val name: String? = null,
+    public val name: String? = null,
     /**
      * 性别; from [idNumber] when it is present.
      *
      * 性别；[idNumber] 存在时取自该号码。
      */
-    val gender: Gender? = null,
+    public val gender: Gender? = null,
     /**
      * 民族: one of the 56 official names, without the "族" suffix.
      *
      * 民族：56 个正式名称之一，不带 "族" 后缀。
      */
-    val ethnicity: String? = null,
+    public val ethnicity: String? = null,
     /**
      * 出生; from [idNumber] when it is present.
      *
      * 出生；[idNumber] 存在时取自该号码。
      */
-    val birthDate: LocalDate? = null,
+    public val birthDate: LocalDate? = null,
     /**
      * 住址: the wrapped address lines joined without separators.
      *
      * 住址：折行的地址各行直接拼接，不加分隔符。
      */
-    val address: String? = null,
+    public val address: String? = null,
     /**
      * 公民身份号码, validated.
      *
      * 公民身份号码，已校验。
      */
-    val idNumber: IdNumber? = null,
+    public val idNumber: IdNumber? = null,
     /**
      * What the user should check on the card.
      *
      * 需要用户在卡面上核对的内容。
      */
-    val warnings: Set<ParseWarning> = emptySet(),
+    public val warnings: Set<ParseWarning> = emptySet(),
     /**
      * Text that looks like the ID number but failed validation, with the reason; only when
      * [idNumber] is null. Personal data, masked in [toString].
@@ -112,8 +112,36 @@ public data class IdCardFront(
      * 看起来像身份号码但未通过校验的文本及原因；仅在 [idNumber] 为 null 时存在。属于个人数据，在
      * [toString] 中脱敏。
      */
-    val invalidIdNumber: InvalidIdNumber? = null,
+    public val invalidIdNumber: InvalidIdNumber? = null,
 ) {
+    /**
+     * Equal when every field, [warnings] and [invalidIdNumber] are equal.
+     *
+     * 所有字段、[warnings] 和 [invalidIdNumber] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is IdCardFront && name == other.name && gender == other.gender &&
+            ethnicity == other.ethnicity && birthDate == other.birthDate && address == other.address &&
+            idNumber == other.idNumber && warnings == other.warnings &&
+            invalidIdNumber == other.invalidIdNumber
+
+    /**
+     * Hash of every field, [warnings] and [invalidIdNumber].
+     *
+     * 所有字段、[warnings] 与 [invalidIdNumber] 的哈希值。
+     */
+    override fun hashCode(): Int {
+        var result = name?.hashCode() ?: 0
+        result = 31 * result + (gender?.hashCode() ?: 0)
+        result = 31 * result + (ethnicity?.hashCode() ?: 0)
+        result = 31 * result + (birthDate?.hashCode() ?: 0)
+        result = 31 * result + (address?.hashCode() ?: 0)
+        result = 31 * result + (idNumber?.hashCode() ?: 0)
+        result = 31 * result + warnings.hashCode()
+        result = 31 * result + (invalidIdNumber?.hashCode() ?: 0)
+        return result
+    }
+
     /**
      * Masked: names the fields that are present, never their values.
      *

@@ -121,12 +121,12 @@ internal class ScanPipeline<I : Any>(
             CardSide.FRONT -> {
                 val vote = voter.add(parser.parse(lines), weight)
                 lastFront = vote
-                if (vote.isComplete) return sideComplete(completed.copy(front = vote.card), side)
+                if (vote.isComplete) return sideComplete(ScanResult(front = vote.card, back = completed.back), side)
             }
             CardSide.BACK -> {
                 val vote = backVoter.add(backParser.parse(lines), weight)
                 lastBack = vote
-                if (vote.isComplete) return sideComplete(completed.copy(back = vote.card), side)
+                if (vote.isComplete) return sideComplete(ScanResult(front = completed.front, back = vote.card), side)
             }
         }
         return timedOut(FrameHint.NONE) ?: inProgress(side)

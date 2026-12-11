@@ -41,18 +41,40 @@ public enum class ScanMode(internal val sides: Set<CardSide>) {
  *   只能保存在内存中。
  * @property back the national emblem side. / 国徽面。
  */
-public data class ScanResult(
-    val front: IdCardFront? = null,
-    val back: IdCardBack? = null,
+public class ScanResult(
+    public val front: IdCardFront? = null,
+    public val back: IdCardBack? = null,
 ) {
     /**
      * The sides that are complete.
      *
      * 已完成的面。
      */
-    val sides: Set<CardSide>
+    public val sides: Set<CardSide>
         get() = buildSet {
             if (front != null) add(CardSide.FRONT)
             if (back != null) add(CardSide.BACK)
         }
+
+    /**
+     * Equal when [front] and [back] are equal.
+     *
+     * [front] 和 [back] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is ScanResult && front == other.front && back == other.back
+
+    /**
+     * Hash of [front] and [back].
+     *
+     * [front] 与 [back] 的哈希值。
+     */
+    override fun hashCode(): Int = 31 * (front?.hashCode() ?: 0) + (back?.hashCode() ?: 0)
+
+    /**
+     * Masked through [IdCardFront.toString] and [IdCardBack.toString].
+     *
+     * 经由 [IdCardFront.toString] 和 [IdCardBack.toString] 脱敏。
+     */
+    override fun toString(): String = "ScanResult(front=$front, back=$back)"
 }

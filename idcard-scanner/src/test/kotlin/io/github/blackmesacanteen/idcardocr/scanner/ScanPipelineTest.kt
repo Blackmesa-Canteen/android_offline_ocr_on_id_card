@@ -126,7 +126,7 @@ class ScanPipelineTest {
      * 把 [cardLines] 中的身份号码替换为 [id]。
      */
     private fun linesWithId(id: String) = cardLines.map {
-        if (it.text.startsWith("公民身份号码")) it.copy(text = "公民身份号码$id") else it
+        if (it.text.startsWith("公民身份号码")) TextLine("公民身份号码$id", it.confidence, it.box) else it
     }
 
     @Test

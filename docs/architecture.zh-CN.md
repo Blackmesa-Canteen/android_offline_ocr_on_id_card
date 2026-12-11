@@ -89,7 +89,7 @@ flowchart BT
 | `:app` | Android 应用 | 根包、`scan`、`ui`、`ocr` | 无：这是示例 app。Compose 界面、CameraX 绑定、裁剪到屏幕上的取景框、`ScanViewModel`、引擎工厂（`createOcrEngine`）、开源许可界面 |
 
 - **`:idcard-core`** 只用 Kotlin 标准库和 `java.time`。其中的一切都不可变，或注明为单线程
-  （`FrameVoter`）；每个数据类型都在 `toString()` 中对个人数据打码。`Ethnicity` 和解析器的辅助
+  （`FrameVoter`）；每个值类型都在 `toString()` 中对个人数据打码。`Ethnicity` 和解析器的辅助
   代码是 `internal`。
 - **`:idcard-scanner`** 依赖 `:idcard-core`（以 `api` 方式，因为其签名用到核心类型），并因
   `Bitmap` 依赖 Android SDK；不依赖 AndroidX、CameraX、Compose、ONNX Runtime 或 OpenCV。
@@ -146,6 +146,34 @@ Kotlin 时，Kotlin 2.4.21 会为 Android 库注册这些任务，却不把编�
 `:idcard-scanner` 和 `:idcard-ppocr` 改为在 release 类上注册独立 binary-compatibility-validator
 的公开任务类型，任务名和导出格式相同（详见 `idcard-scanner/build.gradle.kts`）。`:idcard-ppocr`
 的导出文件是 `idcard-ppocr/api/idcard-ppocr.api`。
+
+以下规则保证后续版本二进制兼容，依据 Kotlin 的
+[库作者向后兼容指南](https://kotlinlang.org/docs/api-guidelines-backward-compatibility.html)：
+
+- **公开 API 中不用 data class**（"Avoid using data classes in your API"）：增加属性会改变构造
+  函数和 `copy`，调整顺序会改变 `componentN`。值类型是普通类，手写 `equals`、`hashCode` 和
+  `toString`（凡可能出现识别数据的地方都打码）；没有 `copy`，也不能解构。
+- **已发布的函数和构造函数不加新参数**（"Avoid adding arguments to existing API functions"）。
+  要增加可选参数，保留旧签名作为重载，或使用 `@IntroducedAt`（Kotlin 2.4 起为实验特性）。不用
+  `@JvmOverloads`：这些库以 Kotlin 为主，生成的每个重载都会成为需要维护的 API，而且指南指出它
+  不能为 Kotlin 调用方保持兼容（它也不能与 `@IntroducedAt` 同时使用）。Java 调用方需传入全部参数。
+- **调优用的默认值不是公开常量。** 公开的 `const val` 会被复制进调用方的字节码，重新调整的默认值
+  到不了之前编译的代码。`PpOcrEngine`、`OpenCvCardRectifier` 和 `OpenCvQualityGate` 的默认值是
+  `internal`，并写在参数说明中；`FrameVoter.DEFAULT_REQUIRED`/`DEFAULT_WINDOW` 和
+  `IdCardScanner.DEFAULT_TIMEOUT_MILLIS` 仍为公开，因为其他模块和 app 用到它们。
+
+<a id="publishing"></a>
+### 发布
+
+三个库按发布标签在 [JitPack](https://docs.jitpack.io/building/) 上发布（`jitpack.yml` 用 JDK 21
+运行 `./gradlew publishToMavenLocal`）。坐标：
+`com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:<module>:<tag>`；JitPack 的多模块
+约定是 `com.github.User.Repo:Module:Tag`。在 JitPack 上版本号就是标签（`VERSION`），其他情况下为
+`VERSION_NAME`。`:idcard-core` 发布 jar 以及源码和 javadoc jar；两个 Android 模块发布 release
+AAR 和源码。每个 POM 把内层的下一个模块列为 compile 依赖，ONNX Runtime 和 OpenCV 是
+`:idcard-ppocr` 的 runtime 依赖。`:idcard-ppocr` 的 AAR 包含模型、`consumer-rules.pro`（ONNX
+Runtime 和 OpenCV 的 R8 keep 规则）以及移除 ONNX Runtime 遥测 provider 和网络权限的 manifest，
+依赖它的 app 会继承这三者。
 
 <a id="conventions"></a>
 ### 约定

@@ -50,28 +50,70 @@ public sealed interface IdNumberResult {
      *
      * 文本是有效号码。
      */
-    public data class Valid(
+    public class Valid(
         /**
          * The validated number; its [toString] is masked.
          *
          * 已校验的号码；其 [toString] 已脱敏。
          */
-        val idNumber: IdNumber,
-    ) : IdNumberResult
+        public val idNumber: IdNumber,
+    ) : IdNumberResult {
+        /**
+         * Equal when [idNumber] is equal.
+         *
+         * [idNumber] 相等时即相等。
+         */
+        override fun equals(other: Any?): Boolean = other is Valid && idNumber == other.idNumber
+
+        /**
+         * Hash of [idNumber].
+         *
+         * [idNumber] 的哈希值。
+         */
+        override fun hashCode(): Int = idNumber.hashCode()
+
+        /**
+         * Masked through [IdNumber.toString].
+         *
+         * 经由 [IdNumber.toString] 脱敏。
+         */
+        override fun toString(): String = "Valid(idNumber=$idNumber)"
+    }
 
     /**
      * The text is not a valid number.
      *
      * 文本不是有效号码。
      */
-    public data class Invalid(
+    public class Invalid(
         /**
          * Why it is not valid.
          *
          * 无效的原因。
          */
-        val error: IdNumberError,
-    ) : IdNumberResult
+        public val error: IdNumberError,
+    ) : IdNumberResult {
+        /**
+         * Equal when [error] is equal.
+         *
+         * [error] 相等时即相等。
+         */
+        override fun equals(other: Any?): Boolean = other is Invalid && error == other.error
+
+        /**
+         * Hash of [error].
+         *
+         * [error] 的哈希值。
+         */
+        override fun hashCode(): Int = error.hashCode()
+
+        /**
+         * For example `Invalid(error=CHECKSUM)`.
+         *
+         * 例如 `Invalid(error=CHECKSUM)`。
+         */
+        override fun toString(): String = "Invalid(error=$error)"
+    }
 }
 
 /**

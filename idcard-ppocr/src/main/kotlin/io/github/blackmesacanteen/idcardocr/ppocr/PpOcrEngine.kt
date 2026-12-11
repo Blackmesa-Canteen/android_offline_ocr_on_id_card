@@ -32,9 +32,11 @@ import org.opencv.imgproc.Imgproc
  *
  * @param context any context; only its assets are read, no reference is kept. / 任意 context；
  *   只读取其 assets，不保留引用。
- * @param threads ONNX Runtime intra-op threads per model. / 每个模型的 ONNX Runtime 算子内线程数。
- * @param dropScore lines whose confidence is lower are not returned; 0.5 is PaddleOCR's
- *   `drop_score` default. / 置信度更低的行不会返回；0.5 是 PaddleOCR `drop_score` 的默认值。
+ * @param threads ONNX Runtime intra-op threads per model; default 4, the big cores of a typical
+ *   phone SoC (more rarely helps a mobile model). / 每个模型的 ONNX Runtime 算子内线程数；默认 4，
+ *   即常见手机 SoC 的大核数量（对 mobile 模型而言更多线程很少有帮助）。
+ * @param dropScore lines whose confidence is lower are not returned; default 0.5, PaddleOCR's
+ *   `drop_score` default. / 置信度更低的行不会返回；默认 0.5，即 PaddleOCR `drop_score` 的默认值。
  * @throws IllegalStateException if OpenCV's native library cannot be loaded. / 无法加载 OpenCV
  *   原生库时抛出。
  * @throws ai.onnxruntime.OrtException if a model cannot be loaded. / 无法加载模型时抛出。
@@ -105,24 +107,26 @@ public class PpOcrEngine(
     }
 
     /**
-     * Defaults and asset paths.
+     * Defaults and asset paths. Internal: a public `const val` would be copied into the caller's
+     * bytecode, so a later change of a default would not reach code compiled against this version.
      *
-     * 默认值和 asset 路径。
+     * 默认值和 asset 路径。设为 internal：公开的 `const val` 会被复制进调用方的字节码，以后修改默认值
+     * 时，按本版本编译的代码将得不到新值。
      */
-    public companion object {
+    internal companion object {
         /**
          * Four threads: the big cores of a typical phone SoC; more rarely helps a mobile model.
          *
          * 四个线程：常见手机 SoC 的大核数量；对 mobile 模型而言更多线程很少有帮助。
          */
-        public const val DEFAULT_THREADS: Int = 4
+        internal const val DEFAULT_THREADS: Int = 4
 
         /**
          * PaddleOCR's `drop_score` default (`tools/infer/utility.py`).
          *
          * PaddleOCR `drop_score` 的默认值（`tools/infer/utility.py`）。
          */
-        public const val DEFAULT_DROP_SCORE: Float = 0.5f
+        internal const val DEFAULT_DROP_SCORE: Float = 0.5f
 
         internal const val DET_MODEL_ASSET = "ppocr/PP-OCRv5_mobile_det.onnx"
         internal const val REC_MODEL_ASSET = "ppocr/PP-OCRv5_mobile_rec.onnx"

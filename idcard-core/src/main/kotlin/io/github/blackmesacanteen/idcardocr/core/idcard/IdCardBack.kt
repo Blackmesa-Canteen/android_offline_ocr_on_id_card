@@ -62,11 +62,39 @@ public enum class BackWarning {
  */
 public sealed interface ValidityEnd {
     /**
-     * Valid up to and including [date].
+     * Valid up to and including [date]. [toString] does not show the date.
      *
-     * 有效至 [date]（含当日）。
+     * 有效至 [date]（含当日）。[toString] 不显示该日期。
      */
-    public data class OnDate(val date: LocalDate) : ValidityEnd
+    public class OnDate(
+        /**
+         * The last day of validity. Read from the card: never log or store it.
+         *
+         * 有效期的最后一天。从卡片读出：切勿记录日志或存储。
+         */
+        public val date: LocalDate,
+    ) : ValidityEnd {
+        /**
+         * Equal when [date] is equal.
+         *
+         * [date] 相等时即相等。
+         */
+        override fun equals(other: Any?): Boolean = other is OnDate && date == other.date
+
+        /**
+         * Hash of [date].
+         *
+         * [date] 的哈希值。
+         */
+        override fun hashCode(): Int = date.hashCode()
+
+        /**
+         * Masked: never shows the date.
+         *
+         * 已脱敏：从不显示日期。
+         */
+        override fun toString(): String = "OnDate(date=masked)"
+    }
 
     /**
      * 长期: valid without an end date.
@@ -77,13 +105,24 @@ public sealed interface ValidityEnd {
 }
 
 /**
- * The validity period printed on the back, from [start] to [end].
+ * The validity period printed on the back, from [start] to [end]. [toString] does not show the
+ * dates. Immutable.
  *
- * 背面印的有效期限，从 [start] 到 [end]。
+ * 背面印的有效期限，从 [start] 到 [end]。[toString] 不显示日期。不可变。
  */
-public data class ValidityPeriod(
-    val start: LocalDate,
-    val end: ValidityEnd,
+public class ValidityPeriod(
+    /**
+     * The first day of validity. Read from the card: never log or store it.
+     *
+     * 有效期的第一天。从卡片读出：切勿记录日志或存储。
+     */
+    public val start: LocalDate,
+    /**
+     * The end: a date or long-term.
+     *
+     * 截止：一个日期或"长期"。
+     */
+    public val end: ValidityEnd,
 ) {
     /**
      * True if the period ended before today according to [clock]; a long-term period never expires.
@@ -92,6 +131,28 @@ public data class ValidityPeriod(
      */
     public fun isExpired(clock: Clock = Clock.systemDefaultZone()): Boolean =
         end is ValidityEnd.OnDate && end.date.isBefore(LocalDate.now(clock))
+
+    /**
+     * Equal when [start] and [end] are equal.
+     *
+     * [start] 和 [end] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is ValidityPeriod && start == other.start && end == other.end
+
+    /**
+     * Hash of [start] and [end].
+     *
+     * [start] 与 [end] 的哈希值。
+     */
+    override fun hashCode(): Int = 31 * start.hashCode() + end.hashCode()
+
+    /**
+     * Masked: shows whether the period is long-term, never the dates.
+     *
+     * 已脱敏：只显示是否为"长期"，从不显示日期。
+     */
+    override fun toString(): String = "ValidityPeriod(start=masked, end=$end)"
 }
 
 /**
@@ -104,11 +165,52 @@ public data class ValidityPeriod(
  *
  * [toString] 只列出哪些字段存在，避免字段值被意外写进日志。
  */
-public data class IdCardBack(
-    val issuingAuthority: String? = null,
-    val validity: ValidityPeriod? = null,
-    val warnings: Set<BackWarning> = emptySet(),
+public class IdCardBack(
+    /**
+     * 签发机关, the issuing authority.
+     *
+     * 签发机关。
+     */
+    public val issuingAuthority: String? = null,
+    /**
+     * 有效期限, the validity period.
+     *
+     * 有效期限。
+     */
+    public val validity: ValidityPeriod? = null,
+    /**
+     * What the user should check on the card.
+     *
+     * 需要用户在卡面上核对的内容。
+     */
+    public val warnings: Set<BackWarning> = emptySet(),
 ) {
+    /**
+     * Equal when every field and [warnings] are equal.
+     *
+     * 所有字段和 [warnings] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is IdCardBack && issuingAuthority == other.issuingAuthority &&
+            validity == other.validity && warnings == other.warnings
+
+    /**
+     * Hash of every field and [warnings].
+     *
+     * 所有字段与 [warnings] 的哈希值。
+     */
+    override fun hashCode(): Int {
+        var result = issuingAuthority?.hashCode() ?: 0
+        result = 31 * result + (validity?.hashCode() ?: 0)
+        result = 31 * result + warnings.hashCode()
+        return result
+    }
+
+    /**
+     * Masked: names the fields that are present, never their values.
+     *
+     * 已脱敏：只列出存在的字段名，从不输出字段值。
+     */
     override fun toString(): String {
         val present = listOfNotNull(
             "issuingAuthority".takeIf { issuingAuthority != null },

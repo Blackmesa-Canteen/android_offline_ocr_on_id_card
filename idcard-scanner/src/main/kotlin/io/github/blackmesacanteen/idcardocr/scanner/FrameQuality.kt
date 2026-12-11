@@ -93,14 +93,42 @@ public enum class FrameHint {
  * @throws IllegalArgumentException if [sharpness] is not in 0..1 (NaN included). / [sharpness]
  *   不在 0..1 之内（包括 NaN）时抛出。
  */
-public data class FrameQuality(
-    val accepted: Boolean,
-    val sharpness: Double = 1.0,
-    val hint: FrameHint = FrameHint.NONE,
+public class FrameQuality(
+    public val accepted: Boolean,
+    public val sharpness: Double = 1.0,
+    public val hint: FrameHint = FrameHint.NONE,
 ) {
     init {
         require(sharpness in 0.0..1.0) { "sharpness must be in 0..1" }
     }
+
+    /**
+     * Equal when [accepted], [sharpness] (compared like [Double.equals]) and [hint] are equal.
+     *
+     * [accepted]、[sharpness]（按 [Double.equals] 的方式比较）和 [hint] 都相等时即相等。
+     */
+    override fun equals(other: Any?): Boolean =
+        other is FrameQuality && accepted == other.accepted && sharpness.equals(other.sharpness) &&
+            hint == other.hint
+
+    /**
+     * Hash of [accepted], [sharpness] and [hint].
+     *
+     * [accepted]、[sharpness] 与 [hint] 的哈希值。
+     */
+    override fun hashCode(): Int {
+        var result = accepted.hashCode()
+        result = 31 * result + sharpness.hashCode()
+        result = 31 * result + hint.hashCode()
+        return result
+    }
+
+    /**
+     * For example `FrameQuality(accepted=true, sharpness=1.0, hint=NONE)`.
+     *
+     * 例如 `FrameQuality(accepted=true, sharpness=1.0, hint=NONE)`。
+     */
+    override fun toString(): String = "FrameQuality(accepted=$accepted, sharpness=$sharpness, hint=$hint)"
 
     /**
      * Common values.

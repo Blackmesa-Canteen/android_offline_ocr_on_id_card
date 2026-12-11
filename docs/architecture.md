@@ -90,7 +90,7 @@ without touching the scanner or the parser.
 | `:app` | Android application | root, `scan`, `ui`, `ocr` | none: the sample app. Compose screens, CameraX binding, crop to the on-screen guide, `ScanViewModel`, the engine factory (`createOcrEngine`), the open-source licences screen |
 
 - **`:idcard-core`** uses only the Kotlin standard library and `java.time`. Everything in it is
-  immutable or documented as single-threaded (`FrameVoter`), and every data type masks personal
+  immutable or documented as single-threaded (`FrameVoter`), and every value type masks personal
   data in `toString()`. `Ethnicity` and the parser's helpers are `internal`.
 - **`:idcard-scanner`** depends on `:idcard-core` (as `api`, since its signatures use core types)
   and on the Android SDK for `Bitmap`; no AndroidX, CameraX, Compose, ONNX Runtime or OpenCV.
@@ -150,6 +150,38 @@ the compiled classes, so `:idcard-scanner` and `:idcard-ppocr` register the publ
 the standalone binary-compatibility-validator on their release classes instead, under the same
 task names and with the same dump format (details in `idcard-scanner/build.gradle.kts`). The dump
 of `:idcard-ppocr` is `idcard-ppocr/api/idcard-ppocr.api`.
+
+Rules that keep later releases binary compatible, from Kotlin's
+[backward compatibility guidelines for library authors](https://kotlinlang.org/docs/api-guidelines-backward-compatibility.html):
+
+- **No data classes in the public API** ("Avoid using data classes in your API"): adding a
+  property would change the constructor and `copy`, and reordering would change `componentN`.
+  Value types are regular classes with hand-written `equals`, `hashCode` and `toString`
+  (masked wherever recognised data could appear); there is no `copy` or destructuring.
+- **No new parameters on published functions or constructors** ("Avoid adding arguments to
+  existing API functions"). To add an optional one, keep the old signature as an overload, or use
+  `@IntroducedAt` (experimental since Kotlin 2.4). No `@JvmOverloads`: the libraries are
+  Kotlin-first, each generated overload would become API to keep, and the guidelines note that it
+  does not preserve compatibility for Kotlin callers (it also cannot be combined with
+  `@IntroducedAt`). Java callers pass every argument.
+- **Tuning defaults are not public constants.** A public `const val` is copied into the caller's
+  bytecode, so a retuned default would not reach code compiled earlier. The defaults of
+  `PpOcrEngine`, `OpenCvCardRectifier` and `OpenCvQualityGate` are `internal` and documented on
+  the parameters; `FrameVoter.DEFAULT_REQUIRED`/`DEFAULT_WINDOW` and
+  `IdCardScanner.DEFAULT_TIMEOUT_MILLIS` stay public because other modules and the app use them.
+
+### Publishing
+
+The three libraries are published on [JitPack](https://docs.jitpack.io/building/) from release
+tags (`jitpack.yml` runs `./gradlew publishToMavenLocal` with JDK 21). Coordinates:
+`com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:<module>:<tag>`; JitPack's
+multi-module convention is `com.github.User.Repo:Module:Tag`. On JitPack the version is the tag
+(`VERSION`), elsewhere `VERSION_NAME`. `:idcard-core` publishes a jar with sources and javadoc
+jars; the Android modules publish the release AAR with sources. Each POM lists the next module
+inward as a compile dependency, ONNX Runtime and OpenCV as runtime dependencies of
+`:idcard-ppocr`. The `:idcard-ppocr` AAR contains the models, `consumer-rules.pro` (R8 keep rules
+for ONNX Runtime and OpenCV) and the manifest that removes ONNX Runtime's telemetry provider and
+network permissions, so an app that depends on it inherits all three.
 
 ### Conventions
 

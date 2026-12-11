@@ -6,6 +6,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     alias(libs.plugins.android.library)
+    `maven-publish`
 }
 
 android {
@@ -17,6 +18,13 @@ android {
 
     defaultConfig {
         minSdk = 26
+        // Consumers may compile against API 34 or later: the library uses no newer API. AGP would
+        // otherwise record this module's own compileSdk (37.1) as the minimum.
+        // 使用方可用 API 34 或更高版本编译：本库未使用更新的 API。否则 AGP 会把本模块自身的
+        // compileSdk（37.1）记为下限。
+        aarMetadata {
+            minCompileSdk = 34
+        }
         consumerProguardFiles("consumer-rules.pro")
     }
 
@@ -27,6 +35,13 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = true
+    }
+    // The release AAR with a sources jar is published (publication below).
+    // 发布 release AAR 和源码 jar（发布配置见下文）。
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
     }
 }
 
@@ -39,6 +54,29 @@ dependencies {
     api(project(":idcard-core"))
 
     testImplementation(libs.junit)
+}
+
+// Maven publication of the release AAR; coordinates and POM: root build.gradle.kts. AGP creates the
+// "release" component in afterEvaluate
+// (https://developer.android.com/build/publish-library/upload-library).
+// release AAR 的 Maven 发布；坐标和 POM 见根目录 build.gradle.kts。AGP 在 afterEvaluate 中创建
+// "release" 组件。
+publishing {
+    publications {
+        register<MavenPublication>("release") {
+            artifactId = "idcard-scanner"
+            afterEvaluate {
+                from(components["release"])
+            }
+            pom {
+                name.set("idcard-scanner")
+                description.set(
+                    "Android ID card scanner use case and its ports (OCR engine, card rectifier, " +
+                        "frame quality gate); bring your own OCR engine.",
+                )
+            }
+        }
+    }
 }
 
 // Public API check: api/idcard-scanner.api is the committed dump. `check` runs checkKotlinAbi;

@@ -56,15 +56,18 @@ import org.opencv.imgproc.Imgproc
  *
  * 约定：与 [FrameQualityGate] 相同。除参数外无状态；不持有原生资源。只在内存中处理。
  *
- * @param minMeanLuminance minimum mean grey level, 0..255. / 最低平均灰度，0..255。
- * @param glareLevel a pixel counts as glare if all its colour channels are at least this, 0..255.
- *   / 像素的所有颜色通道都不低于此值时计为反光，0..255。
- * @param maxGlareFraction largest accepted share of glare pixels, 0..1. / 可接受的反光像素最大
- *   比例，0..1。
- * @param minLaplacianVariance frames below this are rejected as blurred. / 低于此值的帧被判为模糊
- *   而拒绝。
- * @param sharpLaplacianVariance frames at or above this count as a full vote. / 达到或超过此值的帧
- *   计为一整票。
+ * @param minMeanLuminance minimum mean grey level, 0..255; default 50. / 最低平均灰度，0..255；
+ *   默认 50。
+ * @param glareLevel a pixel counts as glare if all its colour channels are at least this, 0..255;
+ *   default 250. / 像素的所有颜色通道都不低于此值时计为反光，0..255；默认 250。
+ * @param maxGlareFraction largest accepted share of glare pixels, 0..1; default 0.02 (2 % of an
+ *   856 × 540 card is a patch of roughly 96 × 96 px, enough to hide several characters). / 可接受的
+ *   反光像素最大比例，0..1；默认 0.02（856 × 540 卡片的 2% 约为 96 × 96 px 的一块区域，足以遮住
+ *   几个字）。
+ * @param minLaplacianVariance frames below this are rejected as blurred; default 25. / 低于此值的帧
+ *   被判为模糊而拒绝；默认 25。
+ * @param sharpLaplacianVariance frames at or above this count as a full vote; default 150. / 达到或
+ *   超过此值的帧计为一整票；默认 150。
  * @throws IllegalArgumentException if a parameter is out of range. / 参数超出范围时抛出。
  * @throws IllegalStateException if OpenCV's native library cannot be loaded. / 无法加载 OpenCV
  *   原生库时抛出。
@@ -101,24 +104,27 @@ public class OpenCvQualityGate(
     }
 
     /**
-     * Defaults; starting values that need tuning on real devices.
+     * Defaults; starting values that need tuning on real devices. Internal: a public `const val`
+     * would be copied into the caller's bytecode, so a later change of a default would not reach
+     * code compiled against this version.
      *
-     * 默认值；只是初始值，需要在真机上调整。
+     * 默认值；只是初始值，需要在真机上调整。设为 internal：公开的 `const val` 会被复制进调用方的
+     * 字节码，以后修改默认值时，按本版本编译的代码将得不到新值。
      */
-    public companion object {
+    internal companion object {
         /**
          * Mean grey level below which the card is too dark to read.
          *
          * 平均灰度低于此值时，卡片太暗而无法识别。
          */
-        public const val DEFAULT_MIN_MEAN_LUMINANCE: Double = 50.0
+        internal const val DEFAULT_MIN_MEAN_LUMINANCE: Double = 50.0
 
         /**
          * All three channels at or above this count as blown out.
          *
          * 三个通道都达到或超过此值时视为过曝。
          */
-        public const val DEFAULT_GLARE_LEVEL: Int = 250
+        internal const val DEFAULT_GLARE_LEVEL: Int = 250
 
         /**
          * 2 % of an 856 × 540 card is about 9,200 px, a patch of roughly 96 × 96 px, enough to
@@ -126,7 +132,7 @@ public class OpenCvQualityGate(
          *
          * 856 × 540 卡片的 2% 约为 9,200 px，约 96 × 96 px 的一块区域，足以遮住几个字。
          */
-        public const val DEFAULT_MAX_GLARE_FRACTION: Double = 0.02
+        internal const val DEFAULT_MAX_GLARE_FRACTION: Double = 0.02
 
         /**
          * Laplacian variance below which a frame is rejected as blurred. Local evaluation
@@ -136,7 +142,7 @@ public class OpenCvQualityGate(
          * 拉普拉斯方差低于此值时，帧被判为模糊而拒绝。本地评估（`tools/eval`，证据有限）：阈值取 30
          * 左右时保留 70% 的帧，其中 96% 读对；25 略为宽松。需在设备上重新标定。
          */
-        public const val DEFAULT_MIN_LAPLACIAN_VARIANCE: Double = 25.0
+        internal const val DEFAULT_MIN_LAPLACIAN_VARIANCE: Double = 25.0
 
         /**
          * Laplacian variance from which a frame counts as a full vote (local evaluation,
@@ -145,7 +151,7 @@ public class OpenCvQualityGate(
          * 拉普拉斯方差达到此值时，该帧计为一整票（本地评估，`tools/eval`，证据有限；需在设备上重新
          * 标定）。
          */
-        public const val DEFAULT_SHARP_LAPLACIAN_VARIANCE: Double = 150.0
+        internal const val DEFAULT_SHARP_LAPLACIAN_VARIANCE: Double = 150.0
     }
 }
 

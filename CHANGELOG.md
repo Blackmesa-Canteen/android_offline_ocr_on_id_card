@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (breaking for library users)
+
+- The public value types of the three libraries (`IdCardFront`, `IdCardBack`, `TextLine`,
+  `ScanProgress.*`, `OcrStageTimings` and the others) are regular classes instead of data classes,
+  so that a property can be added later without breaking binary compatibility. `equals`,
+  `hashCode` and the masked `toString` stay; `copy` and `componentN` (destructuring) are gone.
+- `ValidityPeriod` and `ValidityEnd.OnDate` no longer print their dates in `toString`.
+- No longer public: `Gender.fromPrinted` and the default-value constants of `PpOcrEngine`,
+  `OpenCvCardRectifier` and `OpenCvQualityGate` (the defaults themselves are unchanged and
+  documented on the constructor parameters).
+
+### Added
+
+- `idcard-core`, `idcard-scanner` and `idcard-ppocr` are published on JitPack as
+  `com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:<module>:<tag>`, with sources;
+  `idcard-ppocr` ships the models, R8 rules and the removal of ONNX Runtime's telemetry.
+
 ### Security
 
 - Gradle dependency verification: the build fails unless the ONNX Runtime, OpenCV and JavaCPP
