@@ -48,6 +48,11 @@ android {
 }
 
 dependencies {
+    // The scanner use case and its ports; :idcard-core comes with it (api), but the app uses core
+    // types directly, so it is declared too.
+    implementation(project(":idcard-scanner"))
+    implementation(project(":idcard-core"))
+
     // Compose (versions from the BOM)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

@@ -1,4 +1,4 @@
-package io.github.blackmesacanteen.idcardocr.idcard
+package io.github.blackmesacanteen.idcardocr.core.idcard
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,6 +57,7 @@ class FrameVoterTest {
         assertEquals("张三", voter.add(other).card.name)
         assertEquals("张三", voter.add(other).card.name)
         // Window is now 张三, 张三, 李四, 李四, 李四.
+        // 窗口现在是 张三、张三、李四、李四、李四。
         assertEquals("李四", voter.add(other).card.name)
     }
 
@@ -126,5 +127,92 @@ class FrameVoterTest {
     @Test(expected = IllegalArgumentException::class)
     fun `zero required is rejected`() {
         FrameVoter(required = 0, window = 5)
+    }
+
+    @Test
+    fun `explicit full weights keep N of M`() {
+        val voter = FrameVoter()
+        assertFalse(voter.add(complete, weight = 1.0).isComplete)
+        assertFalse(voter.add(complete, weight = 1.0).isComplete)
+        assertTrue(voter.add(complete, weight = 1.0).isComplete)
+    }
+
+    @Test
+    fun `lower weights need more frames`() {
+        val voter = FrameVoter()
+        // 0.6 per frame: 2.4 after four frames, 3.0 after five.
+        // 每帧 0.6：四帧后为 2.4，五帧后为 3.0。
+        repeat(4) { assertFalse(voter.add(complete, weight = 0.6).isComplete) }
+        assertTrue(voter.add(complete, weight = 0.6).isComplete)
+    }
+
+    @Test
+    fun `frames weighted below required over window never complete`() {
+        val voter = FrameVoter()
+        repeat(10) {
+            val result = voter.add(complete, weight = 0.5)
+            assertFalse(result.isComplete)
+            assertEquals(emptySet<CardField>(), result.stableFields)
+        }
+    }
+
+    @Test
+    fun `one full-weight frame cannot outvote the window`() {
+        val voter = FrameVoter()
+        repeat(2) { voter.add(complete, weight = 0.1) }
+        val result = voter.add(complete.copy(name = "李四"), weight = 1.0)
+        assertNull(result.card.name)
+        assertFalse(result.isComplete)
+    }
+
+    @Test
+    fun `the heavier value wins when two values qualify`() {
+        // Window of 7, two needed: 张三 three times at full weight (3.0), 李四 four times at 0.7
+        // (2.8). Unweighted, 李四 would win four to three.
+        // 窗口 7 帧、需要 2：张三 三帧满权重（3.0），李四 四帧权重 0.7（2.8）。不加权时李四以四比三胜出。
+        val weighted = FrameVoter(required = 2, window = 7)
+        repeat(3) { weighted.add(complete, weight = 1.0) }
+        var result = weighted.add(complete.copy(name = "李四"), weight = 0.7)
+        repeat(3) { result = weighted.add(complete.copy(name = "李四"), weight = 0.7) }
+        assertEquals("张三", result.card.name)
+
+        val unweighted = FrameVoter(required = 2, window = 7)
+        repeat(3) { unweighted.add(complete) }
+        repeat(3) { unweighted.add(complete.copy(name = "李四")) }
+        assertEquals("李四", unweighted.add(complete.copy(name = "李四")).card.name)
+    }
+
+    @Test
+    fun `warnings are weighted too`() {
+        val voter = FrameVoter()
+        val warned = complete.copy(warnings = setOf(ParseWarning.GENDER_MISMATCH))
+        // 2.8 after four frames, 3.5 after five.
+        // 四帧后为 2.8，五帧后为 3.5。
+        repeat(3) { voter.add(warned, weight = 0.7) }
+        assertEquals(emptySet<ParseWarning>(), voter.add(warned, weight = 0.7).card.warnings)
+        assertEquals(setOf(ParseWarning.GENDER_MISMATCH), voter.add(warned, weight = 0.7).card.warnings)
+    }
+
+    @Test
+    fun `zero weight frames count for nothing`() {
+        val voter = FrameVoter()
+        repeat(2) { voter.add(complete) }
+        assertFalse(voter.add(complete, weight = 0.0).isComplete)
+        assertTrue(voter.add(complete).isComplete)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `weight above one is rejected`() {
+        FrameVoter().add(complete, weight = 1.5)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `negative weight is rejected`() {
+        FrameVoter().add(complete, weight = -0.1)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `NaN weight is rejected`() {
+        FrameVoter().add(complete, weight = Double.NaN)
     }
 }

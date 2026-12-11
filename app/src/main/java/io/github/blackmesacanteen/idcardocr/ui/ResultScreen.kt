@@ -31,9 +31,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.blackmesacanteen.idcardocr.R
-import io.github.blackmesacanteen.idcardocr.idcard.Gender
-import io.github.blackmesacanteen.idcardocr.idcard.IdCardFront
-import io.github.blackmesacanteen.idcardocr.idcard.ParseWarning
+import io.github.blackmesacanteen.idcardocr.core.idcard.Gender
+import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
+import io.github.blackmesacanteen.idcardocr.core.idcard.ParseWarning
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -41,6 +41,9 @@ import java.time.format.FormatStyle
  * The recognised fields. The ID number is masked until tapped; the reveal state is not saved
  * anywhere. "Scan again" and Back drop the data. (The whole window is FLAG_SECURE, see
  * MainActivity.)
+ *
+ * 显示识别出的各字段。身份号码在点按之前保持打码；显示状态不会保存到任何地方。"重新扫描"和返回键会
+ * 丢弃数据。（整个窗口都设置了 FLAG_SECURE，见 MainActivity。）
  */
 @Composable
 fun ResultScreen(card: IdCardFront, onScanAgain: () -> Unit) {

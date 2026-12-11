@@ -1,4 +1,4 @@
-package io.github.blackmesacanteen.idcardocr.idcard
+package io.github.blackmesacanteen.idcardocr.core.idcard
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,6 +10,10 @@ import java.time.LocalDate
  * Hand-written layouts in 0.1 mm on an 85.6 × 54 mm card, after the printed layout: labels at
  * x≈6.5 mm, values from x≈16.5 mm, the photo from x≈56 mm, the ID number row at the bottom.
  * All personal data is fictional; ID numbers use the unassigned region prefix 99.
+ *
+ * 手工编写的版面，以 0.1 mm 为单位，基于 85.6 × 54 mm 的卡片，参照实际印制版面：标签位于
+ * x≈6.5 mm，值从 x≈16.5 mm 开始，照片从 x≈56 mm 开始，身份号码行在最下方。
+ * 所有个人数据均为虚构；身份号码使用未分配的地区前缀 99。
  */
 class IdCardFrontParserTest {
     private val parser = IdCardFrontParser(TEST_CLOCK)
@@ -99,9 +103,11 @@ class IdCardFrontParserTest {
     fun `noise lines are ignored`() {
         val noisy = separateLabels + listOf(
             // Text found inside the photo, right of the address and of the name.
+            // 在照片内（地址和姓名右侧）找到的文本。
             line("人像", 600, 280, 700, 310),
             line("图", 620, 70, 650, 100),
             // Low confidence and punctuation only.
+            // 低置信度的文本，以及只有标点的文本。
             line("abc", 165, 420, 220, 440, confidence = 0.1f),
             line("—", 165, 370, 200, 400),
             line("|", 40, 140, 45, 170),

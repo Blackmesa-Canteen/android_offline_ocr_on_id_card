@@ -31,6 +31,8 @@ class CardGuideTest {
     fun `rotated 90 degrees the guide is mapped back into the buffer`() {
         // A landscape buffer shown upright in portrait: the upright area is 1000 × 2000 and its
         // guide (50, 716.1)–(950, 1283.9) maps to buffer x = top..bottom, y = 1000 - right..1000 - left.
+        // 横向缓冲区在竖屏中正向显示：正向区域为 1000 × 2000，其取景框 (50, 716.1)–(950, 1283.9)
+        // 映射到缓冲区的 x = top..bottom，y = 1000 - right..1000 - left。
         val region = CardGuide.regionInBuffer(PixelRect(0, 0, 2000, 1000), 90)
         assertEquals(PixelRect(716, 50, 1284, 950), region)
     }
@@ -39,6 +41,7 @@ class CardGuideTest {
     fun `every rotation keeps the guide size and centre`() {
         // A visible area offset inside the buffer: the region must have the guide's size
         // (swapped when sideways) and lie centred in the visible area.
+        // 可见区域在缓冲区内有偏移：结果区域必须与取景框大小相同（横向时宽高互换），并在可见区域内居中。
         val visible = PixelRect(100, 40, 2100, 1040)
         for (rotation in listOf(0, 90, 180, 270)) {
             val region = CardGuide.regionInBuffer(visible, rotation)

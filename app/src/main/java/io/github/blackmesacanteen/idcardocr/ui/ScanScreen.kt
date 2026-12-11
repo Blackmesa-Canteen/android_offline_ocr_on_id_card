@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Rational
 import android.util.Size
 import android.view.Surface
+import androidx.annotation.StringRes
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -67,11 +68,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.blackmesacanteen.idcardocr.R
 import io.github.blackmesacanteen.idcardocr.scan.CardGuide
 import io.github.blackmesacanteen.idcardocr.scan.ScanUiState
+import io.github.blackmesacanteen.idcardocr.scanner.FrameHint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import java.util.concurrent.Executor
 
-/** Analysis resolution: enough for small print on a card that fills most of the frame width. */
+/**
+ * Analysis resolution: enough for small print on a card that fills most of the frame width.
+ *
+ * 分析分辨率：当卡片占据画面大部分宽度时，足以看清小字。
+ */
 private val ANALYSIS_RESOLUTION = Size(1920, 1080)
 
 /**
@@ -83,6 +89,18 @@ private val ANALYSIS_RESOLUTION = Size(1920, 1080)
  * A 90° rotation recreates the activity and changes the size, which rebinds. A 180° flip changes
  * neither, so the display rotation is observed separately and only the target rotation of the
  * bound use cases is updated (the centred ViewPort crop is the same after a 180° turn).
+ *
+ * The text under the guide is the scanner's hint ([ScanUiState.Scanning.hint]) when the last
+ * frame was rejected, and the general instruction otherwise.
+ *
+ * 带卡片取景框的相机预览。预览和分析绑定在同一个 [UseCaseGroup] 中，并使用与本 composable 尺寸相同
+ * 的 [ViewPort]，因此分析帧的 crop rect 正好是屏幕上显示的内容，取景框可以映射到其上（见
+ * [CardGuide.regionInBuffer]）。本 composable 离开组合时（例如显示结果时）相机会被解绑。
+ *
+ * 旋转 90° 会重建 activity 并改变尺寸，从而重新绑定。旋转 180° 两者都不改变，因此单独监听显示方向，
+ * 只更新已绑定用例的目标方向（旋转 180° 后居中的 ViewPort 裁剪不变）。
+ *
+ * 上一帧被拒绝时，取景框下方显示扫描器的提示（[ScanUiState.Scanning.hint]），否则显示通用说明。
  */
 @Composable
 fun ScanScreen(
@@ -109,6 +127,7 @@ fun ScanScreen(
             throw e
         } catch (e: Exception) {
             // CameraX could not be initialised (for example no usable camera service).
+            // CameraX 无法初始化（例如没有可用的相机服务）。
             cameraFailed = true
             return@LaunchedEffect
         }
@@ -145,6 +164,8 @@ fun ScanScreen(
         try {
             // Nothing in this block suspends, so it cannot see a CancellationException (which is an
             // IllegalStateException); cancellation only arrives in awaitCancellation() below.
+            // 此代码块中没有挂起点，因此不会遇到 CancellationException（它是一种
+            // IllegalStateException）；取消只会在下面的 awaitCancellation() 中到达。
             try {
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(
@@ -156,6 +177,7 @@ fun ScanScreen(
                 cameraFailed = false
             } catch (e: IllegalArgumentException) {
                 // No back camera, or the use case combination is not supported.
+                // 没有后置相机，或不支持该用例组合。
                 cameraFailed = true
             } catch (e: IllegalStateException) {
                 cameraFailed = true
@@ -225,7 +247,7 @@ fun ScanScreen(
         ) {
             Text(
                 text = stringResource(
-                    if (cameraFailed) R.string.scan_camera_unavailable else R.string.scan_hint,
+                    if (cameraFailed) R.string.scan_camera_unavailable else state.hint.messageRes(),
                 ),
                 color = Color.White,
                 style = MaterialTheme.typography.bodyLarge,
@@ -250,7 +272,11 @@ fun ScanScreen(
     }
 }
 
-/** The display's rotation (Surface.ROTATION_*), updated when it changes, including 180° flips. */
+/**
+ * The display's rotation (Surface.ROTATION_*), updated when it changes, including 180° flips.
+ *
+ * 显示屏的方向（Surface.ROTATION_*），变化时更新，包括 180° 翻转。
+ */
 @Composable
 private fun rememberDisplayRotation(): Int {
     val view = LocalView.current
@@ -272,7 +298,25 @@ private fun rememberDisplayRotation(): Int {
     return rotation
 }
 
-/** Dims everything outside the card guide and outlines the guide. */
+/**
+ * The instruction for a [FrameHint]; [FrameHint.NONE] gives the general one.
+ *
+ * [FrameHint] 对应的提示文字；[FrameHint.NONE] 对应通用说明。
+ */
+@StringRes
+private fun FrameHint.messageRes(): Int = when (this) {
+    FrameHint.NONE -> R.string.scan_hint
+    FrameHint.NO_CARD -> R.string.scan_hint_no_card
+    FrameHint.HOLD_STILL -> R.string.scan_hint_hold_still
+    FrameHint.GLARE -> R.string.scan_hint_glare
+    FrameHint.TOO_DARK -> R.string.scan_hint_too_dark
+}
+
+/**
+ * Dims everything outside the card guide and outlines the guide.
+ *
+ * 将取景框外的区域调暗，并描出取景框轮廓。
+ */
 @Composable
 private fun GuideOverlay(modifier: Modifier = Modifier) {
     val cornerRadius = with(LocalDensity.current) { 12.dp.toPx() }

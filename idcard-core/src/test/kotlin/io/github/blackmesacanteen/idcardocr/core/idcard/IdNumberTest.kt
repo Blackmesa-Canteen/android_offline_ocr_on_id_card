@@ -1,4 +1,4 @@
-package io.github.blackmesacanteen.idcardocr.idcard
+package io.github.blackmesacanteen.idcardocr.core.idcard
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,7 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-/** All numbers use the unassigned region prefix 99 (see TestSupport.kt). */
+/**
+ * All numbers use the unassigned region prefix 99 (see TestSupport.kt).
+ *
+ * 所有号码都使用未分配的地区前缀 99（见 TestSupport.kt）。
+ */
 class IdNumberTest {
     private fun parse(text: String) = IdNumber.parse(text, TEST_CLOCK)
     private fun error(text: String) = (parse(text) as IdNumberResult.Invalid).error
@@ -54,17 +58,21 @@ class IdNumberTest {
     fun `leap day is valid only in leap years`() {
         assertEquals(LocalDate.of(2000, 2, 29), validId("99010120000229109X").birthDate)
         // 1900 is not a leap year; the check digit is right.
+        // 1900 年不是闰年；校验码是正确的。
         assertEquals(IdNumberError.INVALID_DATE, error("990101190002291237"))
     }
 
     @Test
     fun `impossible dates are rejected`() {
         // 30 February, correct check digit.
+        // 2 月 30 日，校验码正确。
         assertEquals(IdNumberError.INVALID_DATE, error("99010119900230123X"))
         // Month 13 and day 00, correct check digits.
+        // 13 月和 00 日，校验码正确。
         assertEquals(IdNumberError.INVALID_DATE, error("990101199013011238"))
         assertEquals(IdNumberError.INVALID_DATE, error("990101199001001235"))
         // Year before 1800.
+        // 1800 年之前的年份。
         assertEquals(IdNumberError.INVALID_DATE, error("990101179901011238"))
     }
 
@@ -129,8 +137,10 @@ class IdNumberTest {
     @Test
     fun `repair does not accept a result that fails the checksum`() {
         // B→8 gives …1238, but the check digit is 0.
+        // B→8 得到 …1238，但校验码应为 0。
         assertNull(repair("99010119900101123B"))
         // O→0 gives …1240, but the check digit is 9.
+        // O→0 得到 …1240，但校验码应为 9。
         assertNull(repair("99010119900101124O"))
     }
 
@@ -149,6 +159,7 @@ class IdNumberTest {
     @Test
     fun `repair keeps date checks`() {
         // 30 February with a correct check digit, as written and with an O for a 0.
+        // 2 月 30 日且校验码正确：分别测试原样输入和把一个 0 写成 O 的情况。
         assertNull(repair("99010119900230123X"))
         assertNull(repair("99O10119900230123X"))
     }

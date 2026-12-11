@@ -14,6 +14,9 @@ import io.github.blackmesacanteen.idcardocr.scan.ScanViewModel
  * Scan → result. The two screens share the data only through [ScanViewModel] (memory); there is
  * no navigation back stack or saved state that could hold it. The data is also dropped when the
  * app goes to the background (but not when the activity is only recreated, e.g. on rotation).
+ *
+ * 扫描 → 结果。两个界面只通过 [ScanViewModel]（内存）共享数据；没有可能保存数据的导航返回栈或
+ * saved state。应用进入后台时数据也会被丢弃（仅重建 activity 时不会，例如旋转屏幕）。
  */
 @Composable
 fun IdCardOcrApp(viewModel: ScanViewModel = viewModel()) {

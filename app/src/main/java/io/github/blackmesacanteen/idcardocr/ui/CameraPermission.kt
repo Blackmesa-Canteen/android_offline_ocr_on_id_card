@@ -38,6 +38,10 @@ import io.github.blackmesacanteen.idcardocr.R
  * without it. Otherwise explains why it is needed, asks for it, and after a permanent denial
  * offers the app's system settings. The state is re-checked on every resume, for example after
  * returning from the settings.
+ *
+ * 仅在已授予 CAMERA 权限时显示 [content]，因此没有该权限时绝不会打开相机。否则说明为何需要该权限
+ * 并请求授权；在被永久拒绝后，提供打开本应用系统设置的入口。每次 resume 时（例如从设置返回后）都会
+ * 重新检查权限状态。
  */
 @Composable
 fun CameraPermissionGate(content: @Composable () -> Unit) {
@@ -48,6 +52,7 @@ fun CameraPermissionGate(content: @Composable () -> Unit) {
 
     var granted by remember { mutableStateOf(isGranted()) }
     // Only whether the dialog was answered; no personal data.
+    // 只记录对话框是否已被回应；不含个人数据。
     var asked by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -63,6 +68,8 @@ fun CameraPermissionGate(content: @Composable () -> Unit) {
     }
     // After a denial the system shows the rationale flag; once it is false again after asking,
     // the dialog will not be shown any more ("don't ask again" or a second denial).
+    // 被拒绝一次后，系统会设置 rationale 标志；如果请求之后它又变回 false，说明对话框不会再显示
+    // （"不再询问"或第二次拒绝）。
     val showRationale =
         activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true
     val permanentlyDenied = asked && !showRationale

@@ -44,4 +44,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "IdCardOcr"
+include(":idcard-core")
+include(":idcard-scanner")
 include(":app")

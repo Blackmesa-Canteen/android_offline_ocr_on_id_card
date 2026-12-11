@@ -9,6 +9,10 @@
     <string name="permission_open_settings">打开应用设置</string>
 
     <string name="scan_hint">请将身份证人像面放入框内</string>
+    <string name="scan_hint_no_card">未找到证件，请将人像面放入框内</string>
+    <string name="scan_hint_hold_still">请保持手机和证件稳定</string>
+    <string name="scan_hint_glare">请稍微倾斜证件以避免反光</string>
+    <string name="scan_hint_too_dark">光线太暗，请增加光线或打开手电筒</string>
     <string name="scan_progress">已识别 %1$d / %2$d 项</string>
     <string name="scan_camera_unavailable">无法启动相机。</string>
     <string name="torch_turn_on">打开手电筒</string>

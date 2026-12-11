@@ -9,6 +9,10 @@
     <string name="permission_open_settings">Open app settings</string>
 
     <string name="scan_hint">Place the photo side of the ID card inside the frame</string>
+    <string name="scan_hint_no_card">No card found. Place the photo side inside the frame</string>
+    <string name="scan_hint_hold_still">Hold the phone and the card still</string>
+    <string name="scan_hint_glare">Tilt the card slightly to avoid reflections</string>
+    <string name="scan_hint_too_dark">Too dark. Add light or turn on the torch</string>
     <string name="scan_progress">Fields read: %1$d of %2$d</string>
     <string name="scan_camera_unavailable">The camera could not be started.</string>
     <string name="torch_turn_on">Turn on torch</string>

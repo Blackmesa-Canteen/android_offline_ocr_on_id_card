@@ -1,12 +1,20 @@
 package io.github.blackmesacanteen.idcardocr.scan
 
-/** A rectangle; right and bottom are exclusive. */
+/**
+ * A rectangle; right and bottom are exclusive.
+ *
+ * 矩形；right 和 bottom 不包含在内。
+ */
 data class GuideRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width: Float get() = right - left
     val height: Float get() = bottom - top
 }
 
-/** A rectangle in buffer pixels; right and bottom are exclusive. */
+/**
+ * A rectangle in buffer pixels; right and bottom are exclusive.
+ *
+ * 以缓冲区像素为单位的矩形；right 和 bottom 不包含在内。
+ */
 data class PixelRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width: Int get() = right - left
     val height: Int get() = bottom - top
@@ -16,14 +24,25 @@ data class PixelRect(val left: Int, val top: Int, val right: Int, val bottom: In
  * The card-shaped guide shown over the preview, and the matching region of the analysis frame.
  * The overlay and the crop use the same [rectIn], so what is inside the guide is what gets
  * recognised. Plain Kotlin so the geometry can be unit-tested.
+ *
+ * 显示在预览上方的卡片形取景框，以及分析帧中与之对应的区域。叠加层和裁剪使用同一个 [rectIn]，因此
+ * 取景框内的内容就是被识别的内容。纯 Kotlin 实现，以便对几何计算进行单元测试。
  */
 object CardGuide {
-    /** ISO/IEC 7810 ID-1, the size of the resident identity card: 85.6 mm × 54 mm. */
+    /**
+     * ISO/IEC 7810 ID-1, the size of the resident identity card: 85.6 mm × 54 mm.
+     *
+     * ISO/IEC 7810 ID-1，即居民身份证的尺寸：85.6 mm × 54 mm。
+     */
     const val CARD_ASPECT = 85.6f / 54f
     private const val MAX_WIDTH_FRACTION = 0.9f
     private const val MAX_HEIGHT_FRACTION = 0.7f
 
-    /** The guide, centred in an upright area of [width] × [height]. */
+    /**
+     * The guide, centred in an upright area of [width] × [height].
+     *
+     * 在 [width] × [height] 的正向区域内居中放置的取景框。
+     */
     fun rectIn(width: Float, height: Float): GuideRect {
         var guideWidth = width * MAX_WIDTH_FRACTION
         var guideHeight = guideWidth / CARD_ASPECT
@@ -44,6 +63,12 @@ object CardGuide {
      * that makes the buffer upright. The guide is placed in the upright visible area exactly as
      * on screen and then mapped back into buffer coordinates; rotating the returned region by
      * [rotationDegrees] gives the upright card.
+     *
+     * 取景框在（未旋转的）分析缓冲区中的区域。
+     *
+     * [visible] 是预览所显示的那部分缓冲区（预览和分析共用一个 ViewPort 时，即 CameraX 的裁剪矩形），
+     * [rotationDegrees] 是使缓冲区转正所需的顺时针旋转角度。取景框先按屏幕上的方式放入转正后的可见区域，
+     * 再映射回缓冲区坐标；将返回的区域旋转 [rotationDegrees] 即得到正向的卡片。
      */
     fun regionInBuffer(visible: PixelRect, rotationDegrees: Int): PixelRect {
         val w = visible.width.toFloat()
@@ -51,6 +76,7 @@ object CardGuide {
         val sideways = rotationDegrees == 90 || rotationDegrees == 270
         val g = if (sideways) rectIn(h, w) else rectIn(w, h)
         // Inverse of the clockwise rotation, in coordinates local to the visible area.
+        // 顺时针旋转的逆变换，使用相对于可见区域的局部坐标。
         val local = when (rotationDegrees) {
             0 -> GuideRect(g.left, g.top, g.right, g.bottom)
             90 -> GuideRect(g.top, h - g.right, g.bottom, h - g.left)
