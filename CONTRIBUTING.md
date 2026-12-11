@@ -7,7 +7,9 @@ Please open an issue before a large change.
 ## Personal data
 
 - No ID card images anywhere: repository, issues, pull requests or comments. Real, specimen and
-  synthetic cards are all excluded.
+  synthetic cards are all excluded. The only exception is the fictional demo card
+  `testdata/demo-card/front.png` (SHA-256 `3093bd3c5c3b2974…`, full hash in its README) and
+  screenshots of the app scanning it in `docs/images/`.
 - Test data is fictional text: names such as 张三, and ID numbers with an unassigned region code
   (99xxxx) and a valid checksum.
 - Logs record which step ran and how long it took, never what it read.

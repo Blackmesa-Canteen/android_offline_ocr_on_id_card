@@ -14,6 +14,8 @@
 
 对准身份证正面，读出姓名、性别、民族、出生日期、住址和公民身份号码。PoC 项目。
 
+<p align="center"><img src="docs/images/scan-live-results.jpg" width="320" alt="扫描虚构示例卡：字段实时显示，号码打码并提示校验位不符"></p>
+
 - **不用大模型，不联网。** 图像处理用 OpenCV，文字检测和识别用两个 PP-OCRv5 模型，字段提取用
   手写规则；app 没有 `INTERNET` 权限。[原理](docs/architecture.md#techniques-used-no-llm)（英文）
 - **隐私。** 相机画面和识别结果只在内存中，不写入存储或日志。

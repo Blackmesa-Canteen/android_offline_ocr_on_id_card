@@ -191,6 +191,21 @@ class IdCardFrontParserTest {
         assertEquals(setOf(ParseWarning.ID_NUMBER_INVALID), card.warnings)
         assertEquals("北京市东城区某某街道幸福路1号院2号楼3单元401室", card.address)
         assertEquals(Gender.MALE, card.gender)
+        assertEquals(InvalidIdNumber("990101199001011238", IdNumberError.CHECKSUM), card.invalidIdNumber)
+    }
+
+    @Test
+    fun `an invalid ID number keeps the first failing check as its error`() {
+        fun invalid(number: String) = parser.parse(
+            mergedLabels.map { if (it.text.startsWith("公民")) it.copy(text = "公民身份号码$number") else it },
+        ).invalidIdNumber
+        // Year 1140 with a correct check digit: the date check fails.
+        // 年份 1140 且校验码正确：日期检查失败。
+        assertEquals(IdNumberError.INVALID_DATE, invalid("990101114005281232")?.error)
+        // 17 digits: neither 15 nor 18 characters.
+        // 17 位：既不是 15 位也不是 18 位。
+        assertEquals(IdNumberError.FORMAT, invalid("99010119900101123")?.error)
+        assertNull(parser.parse(mergedLabels).invalidIdNumber)
     }
 
     @Test

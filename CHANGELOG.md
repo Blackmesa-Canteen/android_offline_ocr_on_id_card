@@ -38,12 +38,29 @@ The 1.0 rewrite, in progress. It shares no code with 0.x. Design:
   when no outline is found, the frame cropped to the guide is read as it is. A quality gate
   rejects dark, blurred or glare-covered frames. The camera is analysed at 1280 × 720.
 - An "Open-source licences" screen, reachable from the scan screen.
+- The scan screen shows the fields as they are read: ✓ when confirmed, … while still reading, the
+  ID number masked, and what is wrong with an invalid one (checksum mismatch, invalid date).
+- A scan stops after 15 s from the first read frame and shows "Scan incomplete" with what was
+  read and why it did not complete.
+- Frames taken while the phone moves (gyroscope, no permission) are skipped with "Hold the phone
+  and the card still". The camera uses a fixed 30 fps exposure range, optical stabilisation where
+  available, and focuses and meters on the card guide (again every 5 s and on a tap).
+- "Debug info" on the scan screen (off by default): the raw OCR lines of the last frame, stage
+  timings, line counts and the motion state, on screen only. Its on/off state is the only thing
+  the app stores.
+- An instrumented benchmark on the fictional demo card (`testdata/demo-card`), the single ID card
+  image allowed in the repository.
 - CI (unit tests, Android lint, debug build), CodeQL, dependency review, OpenSSF Scorecard and
   Dependabot with auto-merge of patch and minor updates.
 - A manual release workflow: signed APK with a checked certificate, `SHA256SUMS.txt`, a CycloneDX
   SBOM and a GitHub build provenance attestation, published as a draft release.
 - `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `AGENTS.md`, issue and pull request
   templates, and `docs/` (architecture, development, third-party notices, verifying releases).
+
+### Fixed
+
+- Recognition no longer copies the whole model output (about 15 million floats per batch) a
+  second time before decoding.
 
 ### Removed
 

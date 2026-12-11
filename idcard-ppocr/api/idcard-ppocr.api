@@ -1,14 +1,23 @@
 public final class io/github/blackmesacanteen/idcardocr/ppocr/OcrStageTimings {
-	public fun <init> (JJJ)V
+	public fun <init> (JJJIIII)V
+	public synthetic fun <init> (JJJIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component2 ()J
 	public final fun component3 ()J
-	public final fun copy (JJJ)Lio/github/blackmesacanteen/idcardocr/ppocr/OcrStageTimings;
-	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/ppocr/OcrStageTimings;JJJILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/ppocr/OcrStageTimings;
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun copy (JJJIIII)Lio/github/blackmesacanteen/idcardocr/ppocr/OcrStageTimings;
+	public static synthetic fun copy$default (Lio/github/blackmesacanteen/idcardocr/ppocr/OcrStageTimings;JJJIIIIILjava/lang/Object;)Lio/github/blackmesacanteen/idcardocr/ppocr/OcrStageTimings;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDetMillis ()J
+	public final fun getDetectedLines ()I
 	public final fun getPostprocessMillis ()J
+	public final fun getRecBatches ()I
+	public final fun getRecInputWidth ()I
 	public final fun getRecMillis ()J
+	public final fun getRecognizedLines ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

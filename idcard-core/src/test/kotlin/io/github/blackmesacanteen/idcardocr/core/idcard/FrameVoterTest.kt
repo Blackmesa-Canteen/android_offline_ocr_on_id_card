@@ -215,4 +215,61 @@ class FrameVoterTest {
     fun `NaN weight is rejected`() {
         FrameVoter().add(complete, weight = Double.NaN)
     }
+
+    @Test
+    fun `the leading value of each field is reported with its share before it is stable`() {
+        val voter = FrameVoter()
+        voter.add(complete)
+        val result = voter.add(complete.copy(name = "李四"))
+        // Tie: the most recently seen value leads.
+        // 并列：最近出现的值领先。
+        assertEquals("李四", result.partial.card.name)
+        assertEquals(FieldVote(share = 0.5, isStable = false), result.partial.votes[CardField.NAME])
+        assertEquals(FieldVote(share = 1.0, isStable = false), result.partial.votes[CardField.ADDRESS])
+        assertNull(result.card.name)
+    }
+
+    @Test
+    fun `a stable value is reported as stable in the partial result`() {
+        val voter = FrameVoter()
+        repeat(2) { voter.add(complete) }
+        val result = voter.add(complete.copy(address = null))
+        assertEquals(FieldVote(share = 1.0, isStable = true), result.partial.votes[CardField.NAME])
+        assertEquals(complete.address, result.partial.card.address)
+        assertEquals(2.0 / 3.0, result.partial.votes.getValue(CardField.ADDRESS).share, 1e-9)
+        assertFalse(result.partial.votes.getValue(CardField.ADDRESS).isStable)
+    }
+
+    @Test
+    fun `shares are weighted`() {
+        val voter = FrameVoter()
+        voter.add(complete, weight = 0.25)
+        val result = voter.add(IdCardFront(), weight = 0.75)
+        assertEquals(0.25, result.partial.votes.getValue(CardField.NAME).share, 1e-9)
+    }
+
+    @Test
+    fun `an invalid ID number leads unless a valid one weighs at least as much`() {
+        val invalid = InvalidIdNumber("990101199001011238", IdNumberError.CHECKSUM)
+        val unreadable = complete.copy(idNumber = null, invalidIdNumber = invalid)
+        val voter = FrameVoter()
+        voter.add(unreadable)
+        var partial = voter.add(unreadable).partial
+        assertEquals(invalid, partial.card.invalidIdNumber)
+        assertNull(partial.card.idNumber)
+        assertEquals(FieldVote(share = 1.0, isStable = false), partial.votes[CardField.ID_NUMBER])
+        voter.add(complete)
+        partial = voter.add(complete).partial
+        // 2 : 2, the valid number wins the tie.
+        // 2 : 2，有效号码在并列时胜出。
+        assertEquals(complete.idNumber, partial.card.idNumber)
+        assertNull(partial.card.invalidIdNumber)
+    }
+
+    @Test
+    fun `the partial result is masked`() {
+        val text = FrameVoter().add(complete).partial.toString()
+        assertFalse(text.contains("张三"))
+        assertFalse(text.contains(ID_MALE_1990))
+    }
 }

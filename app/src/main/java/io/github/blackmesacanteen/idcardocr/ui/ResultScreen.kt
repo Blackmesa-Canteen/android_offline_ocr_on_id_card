@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,22 +32,29 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.blackmesacanteen.idcardocr.R
-import io.github.blackmesacanteen.idcardocr.core.idcard.Gender
+import io.github.blackmesacanteen.idcardocr.core.idcard.CardField
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFront
 import io.github.blackmesacanteen.idcardocr.core.idcard.ParseWarning
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import io.github.blackmesacanteen.idcardocr.scan.IncompleteReason
+import io.github.blackmesacanteen.idcardocr.scan.IncompleteScan
 
 /**
- * The recognised fields. The ID number is masked until tapped; the reveal state is not saved
- * anywhere. "Scan again" and Back drop the data. (The whole window is FLAG_SECURE, see
- * MainActivity.)
+ * The recognised fields. The ID number (also an invalid one) is masked until tapped; the reveal
+ * state is not saved anywhere. "Scan again" and Back drop the data. (The whole window is
+ * FLAG_SECURE, see MainActivity.)
  *
- * 显示识别出的各字段。身份号码在点按之前保持打码；显示状态不会保存到任何地方。"重新扫描"和返回键会
- * 丢弃数据。（整个窗口都设置了 FLAG_SECURE，见 MainActivity。）
+ * With [incomplete] (the scan timed out) the title says so, each value is marked ✓ (confirmed) or
+ * … (leading but not confirmed), an invalid ID number is shown with its problem, and the reasons
+ * the scan did not complete are listed.
+ *
+ * 显示识别出的各字段。身份号码（包括无效号码）在点按之前保持打码；显示状态不会保存到任何地方。
+ * "重新扫描"和返回键会丢弃数据。（整个窗口都设置了 FLAG_SECURE，见 MainActivity。）
+ *
+ * 有 [incomplete]（扫描超时）时，标题会说明，每个值标注 ✓（已确认）或 …（领先但未确认），无效身份
+ * 号码会连同其问题一起显示，并列出扫描未完成的原因。
  */
 @Composable
-fun ResultScreen(card: IdCardFront, onScanAgain: () -> Unit) {
+fun ResultScreen(card: IdCardFront, onScanAgain: () -> Unit, incomplete: IncompleteScan? = null) {
     BackHandler(onBack = onScanAgain)
     var revealed by remember { mutableStateOf(false) }
 
@@ -60,29 +68,27 @@ fun ResultScreen(card: IdCardFront, onScanAgain: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = stringResource(R.string.result_title),
+                text = stringResource(if (incomplete == null) R.string.result_title else R.string.result_incomplete_title),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            Field(stringResource(R.string.field_name), card.name)
-            Field(
-                stringResource(R.string.field_gender),
-                card.gender?.let {
-                    stringResource(if (it == Gender.MALE) R.string.gender_male else R.string.gender_female)
-                },
-            )
-            Field(stringResource(R.string.field_ethnicity), card.ethnicity)
-            Field(
-                stringResource(R.string.field_birth_date),
-                card.birthDate?.let { DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).format(it) },
-            )
-            Field(stringResource(R.string.field_address), card.address)
+            if (incomplete != null) {
+                Reasons(incomplete.reasons)
+                Text(
+                    text = stringResource(R.string.result_incomplete_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            for (field in CardField.entries.filter { it != CardField.ID_NUMBER }) {
+                Field(stringResource(field.labelRes()), fieldText(card, field), mark = incomplete?.let { { VoteMark(it.votes[field], MaterialTheme.colorScheme.primary) } })
+            }
 
-            val idNumber = card.idNumber
+            val hasId = card.idNumber != null || card.invalidIdNumber != null
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(
-                        enabled = idNumber != null,
+                        enabled = hasId,
                         onClickLabel = stringResource(
                             if (revealed) R.string.id_number_hide else R.string.id_number_show,
                         ),
@@ -91,10 +97,20 @@ fun ResultScreen(card: IdCardFront, onScanAgain: () -> Unit) {
             ) {
                 Field(
                     stringResource(R.string.field_id_number),
-                    idNumber?.let { if (revealed) it.value else it.masked() },
+                    fieldText(card, CardField.ID_NUMBER, revealId = revealed),
                     monospace = true,
+                    mark = incomplete?.let { { VoteMark(it.votes[CardField.ID_NUMBER], MaterialTheme.colorScheme.primary) } },
                 )
-                if (idNumber != null) {
+                if (card.idNumber == null) {
+                    card.invalidIdNumber?.let {
+                        Text(
+                            text = stringResource(it.error.messageRes()),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                if (hasId) {
                     Text(
                         text = stringResource(
                             if (revealed) R.string.id_number_tap_to_hide else R.string.id_number_tap_to_show,
@@ -137,20 +153,69 @@ fun ResultScreen(card: IdCardFront, onScanAgain: () -> Unit) {
 }
 
 @Composable
-private fun Field(label: String, value: String?, monospace: Boolean = false) {
+private fun Field(
+    label: String,
+    value: String?,
+    monospace: Boolean = false,
+    mark: (@Composable () -> Unit)? = null,
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-            text = value ?: stringResource(R.string.field_missing),
-            style = MaterialTheme.typography.bodyLarge,
-            fontFamily = if (monospace) FontFamily.Monospace else null,
-            color = if (value == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = value ?: stringResource(R.string.field_missing),
+                style = MaterialTheme.typography.bodyLarge,
+                fontFamily = if (monospace) FontFamily.Monospace else null,
+                color = if (value == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (value != null) mark?.invoke()
+        }
         HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/**
+ * The reasons a scan did not complete, in words.
+ *
+ * 扫描未完成的原因（文字）。
+ */
+@Composable
+private fun Reasons(reasons: List<IncompleteReason>) {
+    if (reasons.isEmpty()) return
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.result_reasons_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            for (reason in reasons) {
+                val text = when (reason) {
+                    IncompleteReason.NoCard -> stringResource(R.string.reason_no_card)
+                    is IncompleteReason.LastFrame -> stringResource(reason.hint.messageRes())
+                    is IncompleteReason.IdNumberInvalid ->
+                        stringResource(R.string.reason_id_invalid, stringResource(reason.error.messageRes()))
+                    is IncompleteReason.NotStable ->
+                        stringResource(R.string.reason_not_stable, stringResource(reason.field.labelRes()))
+                    is IncompleteReason.NotFound ->
+                        stringResource(R.string.reason_not_found, stringResource(reason.field.labelRes()))
+                }
+                Text("• $text")
+            }
+        }
     }
 }
 

@@ -163,4 +163,14 @@ class IdNumberTest {
         assertNull(repair("99010119900230123X"))
         assertNull(repair("99O10119900230123X"))
     }
+
+    @Test
+    fun `an invalid number is masked and carries its error`() {
+        val invalid = InvalidIdNumber.of("990101199001011238", TEST_CLOCK)
+        assertEquals(IdNumberError.CHECKSUM, invalid?.error)
+        assertEquals("990101********1238", invalid?.masked())
+        assertEquals("InvalidIdNumber(990101********1238, CHECKSUM)", invalid.toString())
+        assertNull(InvalidIdNumber.of(ID_MALE_1990, TEST_CLOCK))
+        assertEquals("****", InvalidIdNumber("1234", IdNumberError.FORMAT).masked())
+    }
 }

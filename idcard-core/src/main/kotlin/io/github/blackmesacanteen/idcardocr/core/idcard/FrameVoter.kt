@@ -76,6 +76,12 @@ public data class VoteResult(
      * 当 [REQUIRED_FIELDS] 全部稳定且身份号码为通过校验位验证的 18 位号码时为 true。
      */
     val isComplete: Boolean,
+    /**
+     * The best value of every field so far, stable or not, for showing progress while scanning.
+     *
+     * 目前每个字段的最佳值（无论是否稳定），用于在扫描过程中显示进度。
+     */
+    val partial: PartialResult = PartialResult(card, emptyMap()),
 ) {
     /**
      * Constants.
@@ -92,6 +98,45 @@ public data class VoteResult(
             setOf(CardField.NAME, CardField.ETHNICITY, CardField.ADDRESS, CardField.ID_NUMBER)
     }
 }
+
+/**
+ * How the value shown for one field in [PartialResult] was voted. Numbers only. Immutable.
+ *
+ * [PartialResult] 中某字段所显示的值的投票情况。只有数字。不可变。
+ *
+ * @property share the weight of the frames that read this value over the weight of all frames in
+ *   the window, in 0..1. / 读出该值的各帧权重之和占窗口内所有帧权重之和的比例，范围 0..1。
+ * @property isStable whether the value is stable, that is, it is the value a complete result
+ *   would have (for gender and birth date also when taken from a stable ID number). For the ID
+ *   number, a [PartialResult.card]'s [IdCardFront.invalidIdNumber] is never stable. / 该值是否
+ *   稳定，即完整结果会采用的值（性别和出生日期取自已稳定的身份号码时也算）。对身份号码而言，
+ *   [PartialResult.card] 中的 [IdCardFront.invalidIdNumber] 从不算稳定。
+ */
+public data class FieldVote(
+    val share: Double,
+    val isStable: Boolean,
+)
+
+/**
+ * The leading value of every field over the vote window, for live feedback while scanning: the
+ * stable value where there is one, otherwise the value with the largest total weight (on a tie,
+ * the most recently seen one). For the ID number, the leading text may be an
+ * [IdCardFront.invalidIdNumber] (valid and invalid readings compete by weight; on a tie the valid
+ * one wins). Personal data that must stay in memory; [toString] is masked. Immutable.
+ *
+ * 投票窗口内每个字段领先的值，用于扫描过程中的实时反馈：有稳定值时取稳定值，否则取权重总和最大
+ * 的值（相同时取最近出现的）。身份号码领先的文本可能是 [IdCardFront.invalidIdNumber]（有效与无效的
+ * 读数按权重竞争；相同时有效者胜出）。属于个人数据，只能保存在内存中；[toString] 已脱敏。不可变。
+ *
+ * @property card the leading values; [IdCardFront.warnings] are the stable warnings. / 领先的值；
+ *   [IdCardFront.warnings] 为已稳定的警告。
+ * @property votes for each field that has a value in [card], how it was voted. / [card] 中有值的
+ *   每个字段的投票情况。
+ */
+public data class PartialResult(
+    val card: IdCardFront,
+    val votes: Map<CardField, FieldVote>,
+)
 
 /**
  * Accumulates the parse results of consecutive frames and decides which field values are stable.
@@ -173,8 +218,71 @@ public class FrameVoter(
         )
         val isComplete = stableFields.containsAll(VoteResult.REQUIRED_FIELDS) &&
             idNumber?.isLegacy == false
-        return VoteResult(card, stableFields, isComplete)
+        return VoteResult(card, stableFields, isComplete, partial(card, stableFields))
     }
+
+    /**
+     * The leading value of each field; see [PartialResult].
+     *
+     * 每个字段领先的值；见 [PartialResult]。
+     */
+    private fun partial(stable: IdCardFront, stableFields: Set<CardField>): PartialResult {
+        val windowWeight = frames.sumOf { it.weight }
+        val votes = mutableMapOf<CardField, FieldVote>()
+        fun share(weight: Double) = if (windowWeight > 0.0) (weight / windowWeight).coerceIn(0.0, 1.0) else 0.0
+        fun <T : Any> pick(field: CardField, stableValue: T?, selector: (IdCardFront) -> T?): T? {
+            val totals = totals(selector)
+            val value = stableValue ?: leading(totals) ?: return null
+            votes[field] = FieldVote(share(totals[value] ?: 0.0), isStable = stableValue != null)
+            return value
+        }
+        // Valid and invalid ID readings compete as one field; on a tie the valid one wins.
+        // 有效与无效的身份号码读数作为同一字段竞争；相同时有效者胜出。
+        val idTotals = totals { it.idNumber ?: it.invalidIdNumber }
+        val idLeader: Any? = stable.idNumber ?: idTotals.entries
+            .maxWithOrNull(compareBy<Map.Entry<Any, Double>>({ it.value }, { it.key is IdNumber }))?.key
+        if (idLeader != null) {
+            votes[CardField.ID_NUMBER] = FieldVote(
+                share(idTotals[idLeader] ?: 0.0),
+                isStable = CardField.ID_NUMBER in stableFields,
+            )
+        }
+        val card = IdCardFront(
+            name = pick(CardField.NAME, stable.name) { it.name },
+            gender = pick(CardField.GENDER, stable.gender) { it.gender },
+            ethnicity = pick(CardField.ETHNICITY, stable.ethnicity) { it.ethnicity },
+            birthDate = pick(CardField.BIRTH_DATE, stable.birthDate) { it.birthDate },
+            address = pick(CardField.ADDRESS, stable.address) { it.address },
+            idNumber = idLeader as? IdNumber,
+            warnings = stable.warnings,
+            invalidIdNumber = idLeader as? InvalidIdNumber,
+        )
+        return PartialResult(card, votes)
+    }
+
+    /**
+     * Total weight of each value in the window, newest value first.
+     *
+     * 窗口内每个值的权重总和，最新出现的值在前。
+     */
+    private fun <T : Any> totals(selector: (IdCardFront) -> T?): LinkedHashMap<T, Double> {
+        val totals = LinkedHashMap<T, Double>()
+        // Newest first, so that on a tie maxByOrNull (which keeps the first maximum) picks the
+        // most recently seen value.
+        // 从最新的帧开始遍历：maxByOrNull 在相同时保留第一个最大值，因此会选中最近出现的值。
+        for (frame in frames.asReversed()) {
+            val value = selector(frame.card) ?: continue
+            totals[value] = (totals[value] ?: 0.0) + frame.weight
+        }
+        return totals
+    }
+
+    /**
+     * The value with the largest total, the most recently seen one on a tie.
+     *
+     * 权重总和最大的值，相同时取最近出现的。
+     */
+    private fun <T : Any> leading(totals: Map<T, Double>): T? = totals.entries.maxByOrNull { it.value }?.key
 
     /**
      * Forgets all frames.
@@ -191,20 +299,11 @@ public class FrameVoter(
      *
      * 各帧权重之和至少为 [required] 的值；若有多个，取总和最大者，相同时取最近出现的。
      */
-    private fun <T : Any> stableValue(selector: (IdCardFront) -> T?): T? {
-        val totals = LinkedHashMap<T, Double>()
-        // Newest first, so that on a tie maxByOrNull (which keeps the first maximum) picks the
-        // most recently seen value.
-        // 从最新的帧开始遍历：maxByOrNull 在相同时保留第一个最大值，因此会选中最近出现的值。
-        for (frame in frames.asReversed()) {
-            val value = selector(frame.card) ?: continue
-            totals[value] = (totals[value] ?: 0.0) + frame.weight
-        }
-        return totals.entries
+    private fun <T : Any> stableValue(selector: (IdCardFront) -> T?): T? =
+        totals(selector).entries
             .filter { isEnough(it.value) }
             .maxByOrNull { it.value }
             ?.key
-    }
 
     /**
      * Whether a total weight reaches [required], allowing for rounding in the sum.

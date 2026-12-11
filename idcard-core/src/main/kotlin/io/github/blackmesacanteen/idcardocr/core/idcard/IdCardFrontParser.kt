@@ -98,6 +98,7 @@ public class IdCardFrontParser(
             address = address,
             idNumber = idNumber,
             warnings = warnings,
+            invalidIdNumber = idMatch?.invalid,
         )
     }
 
@@ -127,7 +128,7 @@ public class IdCardFrontParser(
         val height: Float = lines.maxOf { it.box.height }
     }
 
-    private class IdMatch(val rowIndex: Int, val idNumber: IdNumber?)
+    private class IdMatch(val rowIndex: Int, val idNumber: IdNumber?, val invalid: InvalidIdNumber? = null)
 
     private fun groupIntoRows(lines: List<TextLine>): List<Row> {
         val groups = mutableListOf<MutableList<TextLine>>()
@@ -169,7 +170,9 @@ public class IdCardFrontParser(
         val invalidIndex = rows.indexOfLast { idCandidates(it.text).isNotEmpty() }
         if (invalidIndex >= 0) {
             warnings += ParseWarning.ID_NUMBER_INVALID
-            return IdMatch(invalidIndex, null)
+            val candidate = idCandidates(rows[invalidIndex].text)
+                .minBy { abs(IdNumber.normalize(it).length - ID_LENGTH) }
+            return IdMatch(invalidIndex, null, InvalidIdNumber.of(candidate, clock))
         }
         val labelIndex = rows.indexOfLast { it.text.contains(ID_LABEL) }
         return if (labelIndex >= 0) IdMatch(labelIndex, null) else null
@@ -341,6 +344,7 @@ public class IdCardFrontParser(
         const val MAX_LINE_GAP = 1.5f
 
         const val LEGACY_ID_LENGTH = 15
+        const val ID_LENGTH = 18
         const val MAX_NAME_LENGTH = 30
 
         /**

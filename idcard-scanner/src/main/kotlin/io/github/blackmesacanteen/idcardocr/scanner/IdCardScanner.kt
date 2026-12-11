@@ -5,9 +5,12 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.FrameVoter
 import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
 
 /**
- * The scan use case: turns a stream of camera frames into one [ScanProgress.Complete] result.
- * For each frame: [CardRectifier] → [FrameQualityGate] → [OcrEngine] → [IdCardFrontParser] →
- * [FrameVoter], with the gate's [FrameQuality.sharpness] as the frame's vote weight.
+ * The scan use case: turns a stream of camera frames into one [ScanProgress.Complete] result, or
+ * [ScanProgress.TimedOut] with what was read if no complete result is found within [timeoutMillis]
+ * of the first accepted frame.
+ * For each frame: [MotionGate] → [CardRectifier] → [FrameQualityGate] → [OcrEngine] →
+ * [IdCardFrontParser] → [FrameVoter], with the gate's [FrameQuality.sharpness] as the frame's vote
+ * weight.
  *
  * Threading: single-threaded by contract. Call [process], [reset] and [close] from one thread at
  * a time (in practice the camera analysis thread); the scanner does no locking, and it calls the
@@ -22,13 +25,14 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
  * - The gate and the engine only read the card image during their call.
  *
  * Port ownership: the scanner owns the ports. [close] closes the [OcrEngine], and the
- * [CardRectifier] and [FrameQualityGate] too if they implement [AutoCloseable].
+ * [CardRectifier], [FrameQualityGate] and [MotionGate] too if they implement [AutoCloseable].
  *
  * Privacy: the scanner keeps recognised data only in memory, for at most the vote window, and
  * never logs it or writes it anywhere.
  *
- * 扫描用例：把相机帧序列转换为一个 [ScanProgress.Complete] 结果。每一帧依次经过 [CardRectifier] →
- * [FrameQualityGate] → [OcrEngine] → [IdCardFrontParser] → [FrameVoter]，并以质量门的
+ * 扫描用例：把相机帧序列转换为一个 [ScanProgress.Complete] 结果；若从第一帧被接受起
+ * [timeoutMillis] 内仍未得到完整结果，则返回带有已读内容的 [ScanProgress.TimedOut]。每一帧依次经过 [MotionGate] →
+ * [CardRectifier] → [FrameQualityGate] → [OcrEngine] → [IdCardFrontParser] → [FrameVoter]，并以质量门的
  * [FrameQuality.sharpness] 作为该帧的投票权重。
  *
  * 线程：约定为单线程使用。[process]、[reset] 和 [close] 同一时间只能由一个线程调用（实际中是相机
@@ -41,8 +45,8 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
  *   recycle，端口抛出异常时也是如此。
  * - 质量门和引擎只在各自调用期间读取卡片图像。
  *
- * 端口所有权：扫描器拥有各端口。[close] 会关闭 [OcrEngine]；若 [CardRectifier] 和
- * [FrameQualityGate] 实现了 [AutoCloseable]，也会一并关闭。
+ * 端口所有权：扫描器拥有各端口。[close] 会关闭 [OcrEngine]；若 [CardRectifier]、[FrameQualityGate]
+ * 和 [MotionGate] 实现了 [AutoCloseable]，也会一并关闭。
  *
  * 隐私：扫描器只在内存中保存识别出的数据，最多保存一个投票窗口，从不写入日志或任何其他地方。
  *
@@ -52,12 +56,20 @@ import io.github.blackmesacanteen.idcardocr.core.idcard.IdCardFrontParser
  * @param qualityGate accepts or rejects each card image and weights its vote; by default every
  *   image is accepted at full weight. / 接受或拒绝每张卡片图像并给出投票权重；默认以满权重接受
  *   所有图像。
+ * @param motionGate asked first for every frame; a frame taken while the device moves is skipped
+ *   with [FrameHint.HOLD_STILL]. By default every frame is read. / 对每一帧最先询问；设备移动时
+ *   拍到的帧会被跳过，并给出 [FrameHint.HOLD_STILL]。默认识别每一帧。
  * @param parser turns OCR lines into fields. / 把 OCR 文本行解析为字段。
  * @param requiredVotes the total vote weight a field value needs to be stable. / 字段值稳定所需的
  *   投票权重总和。
  * @param voteWindow how many recent accepted frames are voted on. / 参与投票的最近已接受帧数。
- * @throws IllegalArgumentException unless 1 <= [requiredVotes] <= [voteWindow]. / 不满足
- *   1 <= [requiredVotes] <= [voteWindow] 时抛出。
+ * @param timeoutMillis how long one scan may take, counted from its first accepted frame (one
+ *   that passed the quality gate and was read); [Long.MAX_VALUE] for no time-out. Measured with
+ *   [System.nanoTime]. / 一次扫描可用的时长，从其第一帧被接受（通过质量门并完成识别）起计算；
+ *   [Long.MAX_VALUE] 表示不超时。用 [System.nanoTime] 计时。
+ * @throws IllegalArgumentException unless 1 <= [requiredVotes] <= [voteWindow] and
+ *   [timeoutMillis] > 0. / 不满足 1 <= [requiredVotes] <= [voteWindow] 且 [timeoutMillis] > 0 时
+ *   抛出。
  */
 public class IdCardScanner(
     engine: OcrEngine,
@@ -66,23 +78,34 @@ public class IdCardScanner(
     parser: IdCardFrontParser = IdCardFrontParser(),
     requiredVotes: Int = FrameVoter.DEFAULT_REQUIRED,
     voteWindow: Int = FrameVoter.DEFAULT_WINDOW,
+    timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+    motionGate: MotionGate = AlwaysSteady,
 ) : AutoCloseable {
+    init {
+        require(timeoutMillis > 0) { "timeoutMillis must be positive" }
+    }
+
     private val pipeline = ScanPipeline<Bitmap>(
+        isSteady = motionGate::isSteady,
         rectify = { rectifier.rectify(it)?.bitmap },
         checkQuality = qualityGate::check,
         recognize = engine::recognize,
         release = Bitmap::recycle,
         parser = parser,
         voter = FrameVoter(requiredVotes, voteWindow),
-        closeables = listOf(engine, rectifier, qualityGate).filterIsInstance<AutoCloseable>(),
+        closeables = listOf(engine, rectifier, qualityGate, motionGate).filterIsInstance<AutoCloseable>(),
+        timeoutNanos = if (timeoutMillis >= Long.MAX_VALUE / NANOS_PER_MILLI) Long.MAX_VALUE else timeoutMillis * NANOS_PER_MILLI,
     )
 
     /**
-     * Reads one frame and adds it to the vote. After [ScanProgress.Complete] the vote starts over.
+     * Reads one frame and adds it to the vote. After [ScanProgress.Complete] or
+     * [ScanProgress.TimedOut] the vote starts over. The time-out is checked on every call, also
+     * for a rejected frame, once the first frame has been accepted.
      * If a port throws, the exception propagates, the frame is not counted, and the scanner stays
      * usable.
      *
-     * 识别一帧并加入投票。返回 [ScanProgress.Complete] 后投票重新开始。若某个端口抛出异常，异常会
+     * 识别一帧并加入投票。返回 [ScanProgress.Complete] 或 [ScanProgress.TimedOut] 后投票重新开始。
+     * 第一帧被接受后，每次调用都会检查是否超时，帧被拒绝时也是如此。若某个端口抛出异常，异常会
      * 向上传递，该帧不计入投票，扫描器仍可继续使用。
      *
      * @param frame a camera frame, ideally already cropped to the card; owned by the caller and
@@ -97,9 +120,10 @@ public class IdCardScanner(
     }
 
     /**
-     * Forgets all frames voted on so far, for example when the user starts a new scan.
+     * Forgets all frames voted on so far and stops the time-out clock, for example when the user
+     * starts a new scan.
      *
-     * 清除目前已投票的所有帧，例如用户开始新的扫描时。
+     * 清除目前已投票的所有帧并停止超时计时，例如用户开始新的扫描时。
      */
     public fun reset() {
         pipeline.reset()
@@ -115,5 +139,21 @@ public class IdCardScanner(
      */
     override fun close() {
         pipeline.close()
+    }
+
+    /**
+     * Defaults.
+     *
+     * 默认值。
+     */
+    public companion object {
+        /**
+         * Default time-out of one scan: 15 seconds from the first accepted frame.
+         *
+         * 一次扫描的默认超时：从第一帧被接受起 15 秒。
+         */
+        public const val DEFAULT_TIMEOUT_MILLIS: Long = 15_000L
+
+        private const val NANOS_PER_MILLI = 1_000_000L
     }
 }

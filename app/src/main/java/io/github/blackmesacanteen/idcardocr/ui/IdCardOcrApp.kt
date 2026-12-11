@@ -26,6 +26,9 @@ import io.github.blackmesacanteen.idcardocr.scan.ScanViewModel
 @Composable
 fun IdCardOcrApp(viewModel: ScanViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val debugOverlay by viewModel.debugOverlay.collectAsStateWithLifecycle()
+    val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
+    val motionSnapshot by viewModel.motionSnapshot.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (activity?.isChangingConfigurations != true) viewModel.scanAgain()
@@ -45,10 +48,19 @@ fun IdCardOcrApp(viewModel: ScanViewModel = viewModel()) {
                     analyzer = viewModel.analyzer,
                     analysisExecutor = viewModel.analysisExecutor,
                     onShowLicenses = { showLicenses = true },
+                    motion = viewModel.motion,
+                    debugOverlay = debugOverlay,
+                    onDebugOverlayChange = viewModel::setDebugOverlay,
+                    diagnostics = diagnostics,
+                    motionSnapshot = motionSnapshot,
                 )
             }
         }
-        is ScanUiState.Result -> ResultScreen(card = current.card, onScanAgain = viewModel::scanAgain)
+        is ScanUiState.Result -> ResultScreen(
+            card = current.card,
+            onScanAgain = viewModel::scanAgain,
+            incomplete = current.incomplete,
+        )
         ScanUiState.EngineUnavailable -> EngineErrorScreen(onRetry = viewModel::retryEngine)
     }
 }
