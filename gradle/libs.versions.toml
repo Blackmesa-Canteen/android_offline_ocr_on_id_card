@@ -8,7 +8,7 @@ kotlin = "2.4.21"
 # camera-compose 1.7.0 needs Compose UI 1.11.2 or later. 2026.06.01 (UI 1.11.4, Material 3 1.4.0) is
 # the newest BOM whose artifacts still compile against SDK 36: Compose UI 1.12+/1.13 and Material 3
 # 1.5 declare minCompileSdk 37.
-composeBom = "2026.06.01"
+composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 # camera-compose 1.7.0 needs lifecycle-runtime 2.10.0 or later; the 2.11 Compose artifacts declare
 # minCompileSdk 37.
@@ -20,7 +20,7 @@ junit = "4.13.2"
 # Public API check for :idcard-scanner (see idcard-scanner/build.gradle.kts for why not KGP's).
 # Its worker needs ASM and kotlin-metadata-jvm; ASM 9.6 is the version the plugin itself adds.
 binaryCompatibilityValidator = "0.18.2"
-asm = "9.6"
+asm = "9.11.1"
 # On-device inference for the PP-OCRv5 models (MIT). Maven Central, arm64-v8a used.
 # PP-OCRv5 模型的端侧推理（MIT）。来自 Maven Central，使用 arm64-v8a。
 onnxruntime = "1.32.0"
