@@ -11,7 +11,7 @@ android {
     namespace = "io.github.blackmesacanteen.idcardocr"
     // 36, not 37: the build container ships platform 36 only. Raise both together.
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
