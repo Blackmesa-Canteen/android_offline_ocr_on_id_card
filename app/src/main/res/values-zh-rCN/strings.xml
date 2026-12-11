@@ -41,4 +41,17 @@
     <string name="warning_ethnicity_unrecognized">未能识别民族。</string>
 
     <string name="scan_again">重新扫描</string>
+
+    <string name="engine_error">无法加载 OCR 模型。</string>
+    <string name="engine_retry">重试</string>
+
+    <string name="licenses_open">开源许可</string>
+    <string name="licenses_title">开源许可</string>
+    <string name="licenses_intro">本应用包含以下开源软件和模型。点按条目可查看其许可证。</string>
+    <string name="licenses_back">返回</string>
+    <string name="license_onnxruntime">运行 OCR 模型的端侧推理引擎。MIT 许可证。</string>
+    <string name="license_onnxruntime_notices">ONNX Runtime 1.32.0 所含第三方组件的许可证和声明。</string>
+    <string name="license_opencv">图像处理：查找并摆正证件、质量检查、裁剪文本行。Apache 许可证 2.0。</string>
+    <string name="license_paddleocr">PP-OCRv5 mobile 文字检测与识别模型及其字符字典，以及移植自 PaddleOCR 的 OCR 代码。Apache 许可证 2.0。</string>
+    <string name="license_androidx">AndroidX（Activity、Lifecycle、CameraX）、Jetpack Compose、Kotlin 标准库和 kotlinx.coroutines。Apache 许可证 2.0。</string>
 </resources>

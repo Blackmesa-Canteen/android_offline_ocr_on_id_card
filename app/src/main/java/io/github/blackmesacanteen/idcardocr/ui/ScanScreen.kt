@@ -29,12 +29,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -90,6 +92,8 @@ private val ANALYSIS_RESOLUTION = Size(1920, 1080)
  * neither, so the display rotation is observed separately and only the target rotation of the
  * bound use cases is updated (the centred ViewPort crop is the same after a 180° turn).
  *
+ * A button at the top opens the open-source licences ([onShowLicenses]).
+ *
  * The text under the guide is the scanner's hint ([ScanUiState.Scanning.hint]) when the last
  * frame was rejected, and the general instruction otherwise.
  *
@@ -100,6 +104,8 @@ private val ANALYSIS_RESOLUTION = Size(1920, 1080)
  * 旋转 90° 会重建 activity 并改变尺寸，从而重新绑定。旋转 180° 两者都不改变，因此单独监听显示方向，
  * 只更新已绑定用例的目标方向（旋转 180° 后居中的 ViewPort 裁剪不变）。
  *
+ * 顶部的按钮打开开源许可界面（[onShowLicenses]）。
+ *
  * 上一帧被拒绝时，取景框下方显示扫描器的提示（[ScanUiState.Scanning.hint]），否则显示通用说明。
  */
 @Composable
@@ -107,6 +113,7 @@ fun ScanScreen(
     state: ScanUiState.Scanning,
     analyzer: ImageAnalysis.Analyzer,
     analysisExecutor: Executor,
+    onShowLicenses: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -213,6 +220,17 @@ fun ScanScreen(
             CameraXViewfinder(surfaceRequest = request, modifier = Modifier.fillMaxSize())
         }
         GuideOverlay(modifier = Modifier.fillMaxSize())
+
+        TextButton(
+            onClick = onShowLicenses,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .safeDrawingPadding()
+                .padding(8.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+        ) {
+            Text(stringResource(R.string.licenses_open))
+        }
 
         if (camera?.cameraInfo?.hasFlashUnit() == true) {
             IconToggleButton(
