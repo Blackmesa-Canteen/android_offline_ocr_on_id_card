@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Gradle plugin resolution falls back to the Gradle Plugin Portal when Maven Central does not
   serve a plugin marker, after two such transient failures in CI and in the release workflow.
+- Dependabot commit messages start with `build(deps):`, a Conventional Commits type the project
+  allows, instead of `deps:`.
+
+### Fixed
+
+- Documentation (English and Chinese) brought in line with the code: the "One frame, step by
+  step" diagram renders again, and the architecture diagrams and text cover the back side, the
+  motion gate, `SideComplete` and `FallbackCardRectifier`. The README now says that the optional
+  "Debug info" overlay shows the raw OCR text, full ID number included. Stale *(planned)* markers,
+  repository and Dependabot descriptions, and translation gaps are fixed.
+- `tools/eval` uses a fictional ID number (region code 99xxxx) in its self-test.
 
 ## [1.1.1] - 2026-12-11
 

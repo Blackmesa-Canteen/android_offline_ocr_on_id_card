@@ -30,7 +30,7 @@ Dependabot 自动合并都按这些任务名引用它们。
 
 ## 依赖和模型
 
-新增依赖须来自 Google Maven 或 Maven Central，并在 pull request 里说明理由。模型改动（URL、
+新增依赖须来自 Google Maven 或 Maven Central（Gradle 插件也可从 Gradle Plugin Portal 解析），并在 pull request 里说明理由。模型改动（URL、
 版本或 SHA-256）单独提 pull request 并注明来源，维护者在真机上检查后再合并。Dependabot 规则见
 [AGENTS.md](AGENTS.md#5-dependency-maintenance)（英文）。
 

@@ -4,7 +4,7 @@
 
 app 如何把相机画面变成中国居民身份证两面的字段，而画面和文字始终不离开手机内存。
 
-> 状态：本文描述 1.0.0。标为 *（计划中）* 的部分尚未实现。识别效果只在一部手机（Pixel 10a，
+> 状态：本文描述 1.1.1。标为 *（计划中）* 的部分尚未实现。识别效果只在一部手机（Pixel 10a，
 > Android 17）上用虚构演示证件检查过；真实证件上的准确率尚未测量。
 
 <a id="principles"></a>
@@ -43,7 +43,9 @@ flowchart LR
     subgraph Device["Android 设备（无网络）"]
         direction LR
         CAM["CameraX<br/>Preview + ImageAnalysis"] --> CROP["裁剪到取景框"]
-        CROP --> QUAD["查找证件四角<br/>+ 单应变换到 ID-1 比例"]
+        CROP --> STEADY{"手机稳定？"}
+        STEADY -- "否：提示用户" --> CAM
+        STEADY -- 是 --> QUAD["查找证件四角<br/>+ 单应变换到 ID-1 比例<br/>（app：找不到时直接用裁剪图）"]
         QUAD --> GATE{"足够清晰？<br/>字段无反光？"}
         GATE -- "否：提示用户" --> CAM
         GATE -- 是 --> ENG
@@ -53,8 +55,9 @@ flowchart LR
             POST --> WARP["逐行透视裁剪<br/>OpenCV warpPerspective"]
             WARP --> REC["文字识别<br/>PP-OCRv5 mobile rec + CTC"]
         end
-        ENG -- "TextLines<br/>文字、置信度、框" --> PARSE["IdCardFrontParser"]
-        PARSE --> VOTE["FrameVoter<br/>最近 M 帧中的 N 帧"]
+        ENG -- "TextLines<br/>文字、置信度、框" --> SIDE["CardSideDetector<br/>+ 丢弃字段区域之外的行"]
+        SIDE --> PARSE["IdCardFrontParser<br/>或 IdCardBackParser"]
+        PARSE --> VOTE["FrameVoter 或 BackFrameVoter<br/>最近 M 帧中的 N 帧"]
         VOTE -- "完成" --> UI["结果界面<br/>号码打码，FLAG_SECURE"]
     end
     APK[("APK assets<br/>*.onnx + 字典")] -.加载一次.-> ENG
@@ -84,19 +87,19 @@ flowchart BT
 | 模块 | 类型 | 包 `io.github.blackmesacanteen.idcardocr.` | 公开 API（使用方用到的） |
 | ---- | ---- | ------------------------------------------ | ------------------------ |
 | `:idcard-core` | Kotlin/JVM 库 | `core.geometry`、`core.ocr`、`core.idcard` | `Point`、`Quad`、`TextLine`；`CardLayout`；`IdNumber`（+ `IdNumberResult`、`IdNumberError`、`InvalidIdNumber`）、`Gender`、`IdCardFront`（+ `ParseWarning`）、`IdCardFrontParser`、`FrameVoter`（+ `VoteResult`、`PartialResult`、`FieldVote`、`CardField`）；国徽面：`IdCardBack`（+ `ValidityPeriod`、`ValidityEnd`、`BackWarning`、`BackField`）、`IdCardBackParser`、`BackFrameVoter`（+ `BackVoteResult`、`BackPartialResult`）；`CardSide`、`CardSideDetector` |
-| `:idcard-scanner` | Android 库 | `scanner` | 端口 `OcrEngine`、`CardRectifier`、`FrameQualityGate`、`MotionGate`；默认实现 `PassThroughRectifier`、`AcceptAllGate`、`AlwaysSteady`；用例 `IdCardScanner`，以及 `ScanMode`、`ScanResult`、`ScanProgress`、`FrameQuality`、`FrameHint`、`RectifiedCard` |
+| `:idcard-scanner` | Android 库 | `scanner` | 端口 `OcrEngine`、`CardRectifier`、`FrameQualityGate`、`MotionGate`；默认实现 `PassThroughRectifier`、`AcceptAllGate`、`AlwaysSteady`；装饰器 `FallbackCardRectifier`；用例 `IdCardScanner`，以及 `ScanMode`、`ScanResult`、`ScanProgress`、`FrameQuality`、`FrameHint`、`RectifiedCard` |
 | `:idcard-ppocr` | Android 库 | `ppocr` | `PpOcrEngine`（一个 `OcrEngine`：基于 ONNX Runtime 的 PP-OCRv5，另有 `OcrStageTimings`）、`OpenCvCardRectifier`（一个 `CardRectifier`）和 `OpenCvQualityGate`（一个 `FrameQualityGate`） |
 | `:app` | Android 应用 | 根包、`scan`、`ui`、`ocr` | 无：这是示例 app。Compose 界面、CameraX 绑定、裁剪到屏幕上的取景框、`ScanViewModel`、引擎工厂（`createOcrEngine`）、开源许可界面 |
 
 - **`:idcard-core`** 只用 Kotlin 标准库和 `java.time`。其中的一切都不可变，或注明为单线程
-  （`FrameVoter`）；每个值类型都在 `toString()` 中对个人数据打码。`Ethnicity` 和解析器的辅助
+  （`FrameVoter`、`BackFrameVoter`）；每个值类型都在 `toString()` 中对个人数据打码。`Ethnicity` 和解析器的辅助
   代码是 `internal`。
 - **`:idcard-scanner`** 依赖 `:idcard-core`（以 `api` 方式，因为其签名用到核心类型），并因
   `Bitmap` 依赖 Android SDK；不依赖 AndroidX、CameraX、Compose、ONNX Runtime 或 OpenCV。
-  `IdCardScanner.process(frame)` 让一帧依次经过运动门 → 矫正 → 质量门 → OCR → 解析 → 加权投票，
-  返回 `Rejected(hint)`、`InProgress(stableFields, required, partial)`、`Complete(card)`，或在
-  第一个被接受的帧之后 15 s（`DEFAULT_TIMEOUT_MILLIS`，构造参数）返回
-  `TimedOut(partial, missing, lastHint)`。按约定它是单线程的，从不写日志；它拥有自己创建的
+  `IdCardScanner.process(frame)` 让一帧依次经过运动门 → 矫正 → 质量门 → OCR → 判断卡面 →
+  字段区域过滤 → 人像面或国徽面解析器 → 加权投票，返回 `Rejected(hint)`、`InProgress`、
+  `SideComplete`（`ScanMode.BOTH` 下读完第一面后）、`Complete(result)`，或在某一面第一个被接受的帧
+  之后 15 s（`DEFAULT_TIMEOUT_MILLIS`，构造参数）返回 `TimedOut`。按约定它是单线程的，从不写日志；它拥有自己创建的
   bitmap（矫正后的证件），但从不拥有调用方的帧；KDoc 写明了这些约定。
 - **`:idcard-ppocr`** 依赖 `:idcard-scanner`（以 `api` 方式）、ONNX Runtime
   （`com.microsoft.onnxruntime:onnxruntime-android:1.32.0`）和 OpenCV（`org.opencv:opencv:4.14.0`）。
@@ -122,6 +125,7 @@ val scanner = IdCardScanner(engine = MyOcrEngine())   // on the analysis thread
 when (val progress = scanner.process(croppedFrame)) {
     is ScanProgress.Complete -> show(progress.card)
     is ScanProgress.InProgress -> showProgress(progress.partial)   // leading values, ✓ or …
+    is ScanProgress.SideComplete -> askForSide(progress.next)   // only in ScanMode.BOTH
     is ScanProgress.Rejected -> showHint(progress.hint)
     is ScanProgress.TimedOut -> showIncomplete(progress.partial, progress.missing)
 }
@@ -130,7 +134,7 @@ scanner.close()                                       // also closes MyOcrEngine
 
 引擎须遵守 `OcrEngine` 约定：在同一个后台线程上被调用，只在调用期间读取图像（不回收、不保留
 引用），返回的框使用图像的像素坐标，帧和文字只留在内存中（不存储、不写日志、不联网）。
-`CardRectifier` 或 `FrameQualityGate` 同样通过构造函数接入。
+`CardRectifier`、`FrameQualityGate` 或 `MotionGate` 同样通过构造函数接入。
 
 <a id="public-api-discipline"></a>
 ### 公开 API 约束
@@ -169,7 +173,7 @@ Kotlin 时，Kotlin 2.4.21 会为 Android 库注册这些任务，却不把编�
 运行 `./gradlew publishToMavenLocal`）。坐标：
 `com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:<module>:<tag>`；JitPack 的多模块
 约定是 `com.github.User.Repo:Module:Tag`。在 JitPack 上版本号就是标签（`VERSION`），其他情况下为
-`VERSION_NAME`。`:idcard-core` 发布 jar 以及源码和 javadoc jar；两个 Android 模块发布 release
+`VERSION_NAME`。`:idcard-core` 发布 jar 和源码 jar（其 javadoc jar 为空：KDoc 在源码 jar 中）；两个 Android 模块发布 release
 AAR 和源码。每个 POM 把内层的下一个模块列为 compile 依赖，ONNX Runtime 和 OpenCV 是
 `:idcard-ppocr` 的 runtime 依赖。`:idcard-ppocr` 的 AAR 包含模型、`consumer-rules.pro`（ONNX
 Runtime 和 OpenCV 的 R8 keep 规则）以及移除 ONNX Runtime 遥测 provider 和网络权限的 manifest，
@@ -188,33 +192,43 @@ sequenceDiagram
     autonumber
     participant C as CameraX 分析线程（ScanViewModel）
     participant S as IdCardScanner
-    participant R as CardRectifier + FrameQualityGate
+    participant G as MotionGate、CardRectifier、FrameQualityGate
     participant E as OcrEngine
-    participant PV as IdCardFrontParser + FrameVoter
+    participant P as CardSideDetector、解析器、投票器
     participant UI as Compose UI
 
     C->>C: ImageProxy → Bitmap，旋转，裁剪到取景框，imageProxy.close()
     C->>S: process(crop)
-    S->>R: rectify(crop), check(card)
-    opt 无证件，或帧被拒
+    S->>G: isSteady(), rectify(crop), check(card)
+    opt 手机在移动、无证件，或帧被拒
         S-->>C: Rejected(hint)
         C->>UI: 显示提示（保持稳定、倾斜以避免反光）
     end
     S->>E: recognize(card)
     E->>E: det → 框 → 排序 → 裁剪 → rec
-    E-->>S: List<TextLine>
+    E-->>S: 文本行（TextLine）
     S->>S: 矫正后的证件若是新 bitmap 则回收
-    S->>S: 由标签判断卡面；若已矫正，丢弃字段区域之外的行
-    S->>PV: parse(lines), add(result, weight = sharpness)
-    S-->>C: InProgress(stable, required) 或 Complete(card)
+    S->>P: 由标签判断卡面
+    opt 所示卡面已经读完
+        S-->>C: Rejected(TURN_CARD)
+        C->>UI: 显示提示（翻转证件）
+    end
+    S->>S: 若已矫正，丢弃该卡面字段区域之外的行
+    S->>P: 人像面或国徽面解析器，再交给对应的投票器（weight = sharpness）
+    S-->>C: InProgress、SideComplete、Complete 或 TimedOut
     C->>C: crop.recycle()
-    alt Complete
-        C->>UI: 显示结果（仅在内存中）
+    alt Complete 或 TimedOut
+        C->>UI: 显示结果（仅在内存中），身份号码在点按前打码
         Note over C,UI: 显示结果期间相机解除绑定
+    else SideComplete
+        C->>UI: 提示扫描另一面
     else InProgress
         C->>UI: 更新进度
     end
 ```
+
+第一帧被接受后，每次调用还会检查是否超时（默认每面 15 秒，帧被拒绝时也检查），超时则返回
+`TimedOut` 及目前已读到的内容。
 
 `ImageAnalysis` 使用 `STRATEGY_KEEP_ONLY_LATEST`，慢手机会丢帧而不是排队。扫描器（连同引擎）在
 分析线程上创建一次，ViewModel 被清除时在该线程上关闭。
@@ -243,9 +257,9 @@ ONNX Runtime 和 OpenCV 的 Java API。每一步的 KDoc 都注明了它移植�
 ONNX Runtime 在 CPU 上运行：每个会话 4 个 intra-op 线程、1 个 inter-op 线程，顺序执行，开启全部
 图优化（`ALL_OPT`）。创建引擎时（在分析线程上）两个模型都从 APK 的 assets 按字节读入，两个会话
 都在 `close()` 中关闭。OpenCV 的原生库每个进程用 `OpenCVLoader.initLocal()` 加载一次。
-`PpOcrEngine.lastTimings` 报告上一次调用的 det、后处理和 rec 耗时，以及识别器的工作量（检测到和
+`PpOcrEngine.lastTimings` 报告上一次调用的 det、后处理（含排序和逐行裁剪）和 rec 耗时，以及识别器的工作量（检测到和
 返回的行数、批数、补齐后输入的总宽度），只有数字；app 的 debug 构建会把这些数字连同矫正、质量门和
-解析耗时写入日志，每秒最多一次（`ScanTimings`）。
+解析耗时写入日志，每秒最多一次（日志标签 `ScanTimings`）。
 
 **执行提供程序。** 未使用 XNNPACK（`SessionOptions.addXnnpack`，`onnxruntime-android` 1.32.0 中
 已有；按 ONNX Runtime 的
@@ -419,13 +433,13 @@ PP-OCRv6 small 是可直接替换进同一流水线的候选。切换之前会�
 ```mermaid
 flowchart TD
     L["TextLines"] --> R["按框的 y 中心分行"]
-    R --> LB{"该行有标签？<br/>姓名 性别 民族 出生 住址 公民身份号码"}
+    R --> ID["先按内容找身份证号（不需要标签）：<br/>最下方连续 15 个及以上类似数字的字符，<br/>仅当修复后通过 GB 11643 校验位时才修复 OCR 形近字（O→0、I→1、…）"]
+    ID --> LB{"该行有标签？<br/>姓名 性别 民族 出生 住址"}
     LB -- 是 --> F["值 = 标签框的其余部分<br/>或该行的下一个框"]
-    LB -- 否 --> G["回退：顶部几行中像姓名的文字、<br/>已知民族、18 位类似身份证号的文字"]
-    F --> ADDR["住址 = 住址 与身份证号行之间、<br/>照片左侧的行"]
+    LB -- 否 --> G["回退：性别行上方一行作为姓名，<br/>性别行上 族 之后的文字作为民族"]
+    F --> ADDR["住址 = 从 住址 往下到身份证号行<br/>（或 公民身份号码 标签）之间、照片左侧最多 4 行"]
     G --> ADDR
-    ADDR --> ID["IdNumber：修复 OCR 形近字（O→0、I→1、…）<br/>仅当修复后通过 GB 11643 校验位"]
-    ID --> X["交叉校验：号码中的出生日期和性别<br/>与印刷字段对比 → 警告"]
+    ADDR --> X["交叉校验：号码中的出生日期和性别<br/>与印刷字段对比 → 警告"]
     X --> OUT["IdCardFront"]
 ```
 
@@ -452,8 +466,8 @@ arXiv 1911.12028）。清晰度由 OpenCV 质量门提供。
 行读取各字段，不论 OCR 把标签和值返回为一个框还是两个；找不到时回退到看起来像该值的无标签行（以
 公安局或分局结尾的机关名、日期区间），并容忍识别错误的日期分隔符。它按《居民身份证法》第五条检查
 有效期限（5、10 或 20 年，或长期），对其他时长、起始日期早于 1984 年（首次签发年份）或在未来、
-以及已过期的证件报告 `BackWarning`；从不因警告丢弃字段。`BackFrameVoter` 对国徽面投票的方式与
-`FrameVoter` 对人像面相同；两者共用内部的 `VoteWindow`。
+以及已过期的证件报告 `BackWarning`；从不因警告丢弃字段。`BackFrameVoter` 对国徽面投票的规则与
+`FrameVoter` 对人像面相同（它使用内部的 `VoteWindow`；`FrameVoter` 有自己等效的窗口）。
 
 `IdCardScanner` 接受一个 `ScanMode`：`FRONT`（默认）、`BACK` 或 `BOTH`。每帧交给
 `CardSideDetector` 判定的那一面，判定依据是统计每面印刷标签的数量；没有标签的帧算作仍需要的那一面
@@ -489,8 +503,8 @@ arXiv 1911.12028）。清晰度由 OpenCV 质量门提供。
 手写文本行的单元测试覆盖（例如身份号码行无法读取、解析器无法自行定位照片时，照片中的噪声并入姓名行和
 住址行）。
 
-被矫正成上下颠倒的证件，所有行都落在区域之外，因此读不出任何内容；不加过滤时这样的帧同样无法读取
-（没有文本行方向模型），所以投票器只会等待正立的帧。
+被矫正成上下颠倒的证件读不出有用的内容：没有文本行方向模型，其文本行无法被识别为文字，过滤只会
+保留碰巧落在区域内的少数几行。投票器只会等待正立的帧。
 
 <a id="frame-quality"></a>
 ### 帧质量
@@ -504,8 +518,8 @@ arXiv 1911.12028）。清晰度由 OpenCV 质量门提供。
 | 清晰度 | 灰度证件上 3 × 3 Laplacian 的方差 | 低于 25 时拒绝；投票权重 = 方差 / 150，最大 1 | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013；[评估](#evaluation) |
 | 分辨率 | app 为 `ImageAnalysis` 请求 1280 × 720（不可用时取最接近的较低分辨率，再取较高分辨率），而不是 CameraX 默认的 640 × 480 | 竖屏时证件约 650 px 宽 | [评估](#evaluation)：低于约 420 px 时变差，从 600 px 起正常 |
 | 低光对比度（CLAHE） | 不使用 | — | [评估](#evaluation)：对 L 通道做 CLAHE（clip 2.0，8 × 8 分块）使六个字段的完全匹配率从 80.9 % 降到 78.4 %；在偏暗的帧上只对最暗一级（n = 8）有帮助，对其余各级有害。未评估 gamma 校正 |
-| 运动 | `MotionGate` 端口，在矫正器之前询问；app 的 `MotionMonitor` 以 `SENSOR_DELAY_GAME` 读取陀螺仪（没有陀螺仪时用加速度计），无需权限，只在扫描界面启动期间注册；若最近 150 ms 内角速度超过 0.35 rad/s，就跳过该帧并提示"保持稳定" | 0.35 rad/s（约 20°/s），150 ms；未调整 | [评估](#evaluation)：运动模糊在严重度 2–3 时使字符错误率升到 0.36–0.75 |
-| 曝光和防抖 | 在预览和分析上用 Camera2 互操作：从相机支持的范围中选固定 30 fps 的 `CONTROL_AE_TARGET_FPS_RANGE`（曝光上限约 33 ms；"太暗"时建议打开手电筒），相机列出光学防抖时启用。视频防抖保持关闭：它会裁剪和平移帧，分析帧就不再与取景框对应 | — | — |
+| 运动 | `MotionGate` 端口，在矫正器之前询问；app 的 `MotionMonitor` 以 `SENSOR_DELAY_GAME` 读取陀螺仪（没有陀螺仪时用加速度计），无需权限，只在扫描界面启动期间注册；若最近 150 ms 内角速度超过 0.35 rad/s（加速度计：线加速度超过 0.8 m/s²），就跳过该帧并提示"保持稳定" | 0.35 rad/s（约 20°/s）或 0.8 m/s²，150 ms；未调整 | [评估](#evaluation)：运动模糊在严重度 2–3 时使字符错误率升到 0.36–0.75 |
+| 曝光和防抖 | 在预览和分析上用 Camera2 互操作：从相机支持的范围中选固定 30 fps 的 `CONTROL_AE_TARGET_FPS_RANGE`（没有时选高于 30 的最低固定范围，再没有则选下限不超过 30 且最高的范围）（曝光上限约 33 ms；"太暗"时建议打开手电筒），相机列出光学防抖时启用。视频防抖保持关闭：它会裁剪和平移帧，分析帧就不再与取景框对应 | — | — |
 | 对焦和测光 | 对分析帧中的取景框区域执行 `FocusMeteringAction`（AF + AE，不自动取消），每 5 s 及点按时重复 | — | — |
 
 为什么运动检查是扫描器的端口，而不是 app 在 `process` 之前做的检查：这样被跳过的帧和模糊帧走同一条
@@ -531,7 +545,7 @@ Laplacian 方差取决于图像尺寸、内容和相机的图像处理，所以�
 | 数据留在内存中 | app 转到后台时清除结果（及部分投票），但旋转等配置变更时不清除 |
 | 模型或库被篡改 | 模型 URL 锁定到 commit，构建时校验 SHA-256；Gradle 依赖校验锁定 ONNX Runtime、OpenCV 和测试用 JavaCPP 库的 SHA-256；其他 Maven 构件只按版本信任（[dependency-verification.zh-CN.md](dependency-verification.zh-CN.md)） |
 | 依赖中的遥测 | ONNX Runtime 的遥测 provider 及其网络权限从合并后的 manifest 中移除，其遥测事件在运行时禁用（见 [OCR 引擎](#ocr-engine)） |
-| 依赖引入网络访问或后台组件 | `check` 在 `:app` 中运行 `checkDebugMergedManifest` 和 `checkReleaseMergedManifest`：若合并后的 manifest 请求 `CAMERA` 和 app 自己的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`（来自 androidx.core）以外的任何权限，或声明 app 包之外、且不在显式允许列表（`androidx.startup.InitializationProvider`、`androidx.camera.core.impl.MetadataHolderService`、`androidx.profileinstaller.ProfileInstallReceiver`）中的 provider、service 或 receiver，或声明不在其允许列表（emoji2 `EmojiCompatInitializer`、lifecycle `ProcessLifecycleInitializer`、`ProfileInstallerInitializer`）中的 App Startup 初始化器，构建即失败。错误信息列出每个违规条目 |
+| 依赖引入网络访问或后台组件 | `check` 在 `:app` 中运行 `checkDebugMergedManifest` 和 `checkReleaseMergedManifest`：若合并后的 manifest 请求 `CAMERA` 和 app 自己的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`（来自 androidx.core）以外的任何权限，或声明 app 包之外、且不在显式允许列表（`androidx.startup.InitializationProvider`、`androidx.camera.core.impl.MetadataHolderService`、`androidx.profileinstaller.ProfileInstallReceiver`）中的 provider、service 或 receiver，或声明不在其允许列表（lifecycle `ProcessLifecycleInitializer`、`ProfileInstallerInitializer`；emoji2 的 `EmojiCompatInitializer` 已在 app manifest 中移除，使其无法下载字体）中的 App Startup 初始化器，构建即失败。错误信息列出每个违规条目 |
 
 <a id="legacy-app-v020-alpha-and-earlier"></a>
 ### 旧版 app（v0.2.0-alpha 及更早）
@@ -586,7 +600,7 @@ ONNX Runtime、OpenCV 和 PaddleOCR 模型的许可证文本是 `:idcard-ppocr` 
   逐帧逻辑，使用手写的、明显虚构的文字（张三这样的名字，身份证号用未分配的地区码 99xxxx 并带正确的
   校验位）。扫描器通过假端口测试：假引擎返回手写的 `TextLine`。其帧逻辑在内部对图像类型泛型化
   （`ScanPipeline<I>`），因为纯 JVM 测试中无法创建 `Bitmap`；`IdCardScanner` 用 `Bitmap` 实例化它，
-  所以不需要 Robolectric。
+  所以不需要 Robolectric。`:app` 也有针对其纯逻辑的 JVM 测试（取景框几何、相机调校、运动窗口、帧探针、扫描未完成原因、可记忆的引擎工厂）。
 - **`:idcard-ppocr` 的 JVM 单元测试**运行真实的 OpenCV 和 ONNX Runtime 代码：单元测试 classpath
   上的 Android AAR 被替换为为 linux-x86_64 构建的相同版本（JavaCPP Presets 的 OpenCV 4.14.0，包含
   官方 `org.opencv` Java API；以及桌面版 `com.microsoft.onnxruntime:onnxruntime:1.32.0`）。它们覆盖
@@ -608,6 +622,7 @@ ONNX Runtime、OpenCV 和 PaddleOCR 模型的许可证文本是 `:idcard-ppocr` 
   连续 60 次运行的 rec 耗时，只有数字（logcat 标签 `DemoCardBenchmark`）。它在测试 APK 的空白
   activity 中运行，使进程处于前台；在锁屏的手机上数字仍远高于 app 中，所以应比较不同设置，而不是
   绝对耗时。
-- 仓库中唯一的身份证图片是维护者批准的虚构演示证件 `testdata/demo-card/front.png`（见其 README），
-  原地接入 `:idcard-ppocr` 的 androidTest assets。其他测试图像都是生成的图形、概率图和纯文本。
+- 仓库中仅有的身份证图片是维护者批准的虚构演示证件的两面 `testdata/demo-card/front.png` 和
+  `back.png`（见其 README），原地接入 `:idcard-ppocr` 的 androidTest assets，以及 `docs/images/`
+  中的截图。其他测试图像都是生成的图形、概率图和纯文本。
 - **设备上的检查**由维护者用自己的证件和只留在其电脑上的图像完成。

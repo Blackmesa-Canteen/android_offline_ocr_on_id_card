@@ -23,8 +23,8 @@ plugins {
 
 android {
     namespace = "io.github.blackmesacanteen.idcardocr.ppocr"
-    // 36, not 37: the build container ships platform 36 only. Raise together with :app.
-    // 用 36 而不是 37：构建容器只带有 platform 36。与 :app 一起升级。
+    // API 37.1. Raise together with :app.
+    // API 37.1。与 :app 一起升级。
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

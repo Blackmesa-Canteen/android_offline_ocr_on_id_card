@@ -18,7 +18,7 @@
 <p align="center"><img src="docs/images/scan-live-results.jpg" width="320" alt="扫描虚构示例卡：字段实时显示，号码打码并提示校验位不符"></p>
 
 - **不用大模型，不联网。** 图像处理用 OpenCV，文字检测和识别用两个 PP-OCRv5 模型，字段提取用
-  手写规则；app 没有 `INTERNET` 权限。[原理](docs/architecture.md#techniques-used-no-llm)（英文）
+  手写规则；app 没有 `INTERNET` 权限。[原理](docs/architecture.zh-CN.md#techniques-used-no-llm)
 - **隐私。** 相机画面和识别结果只在内存中，不写入存储或日志。
 - **可验证。** 模型按版本和 SHA-256 锁定；发布包附带校验和、SBOM 和构建来源证明。
 
@@ -38,7 +38,7 @@ JDK 21 和 Android SDK。首次构建会下载 OCR 模型并校验 SHA-256。
 ```sh
 git clone https://github.com/Blackmesa-Canteen/android_offline_ocr_on_id_card.git
 cd android_offline_ocr_on_id_card
-./gradlew check assembleDebug    # 和 CI 一致
+./gradlew check assembleDebug    # CI 运行的内容（SBOM 步骤除外）
 ```
 
 详见 [docs/development.md](docs/development.md)（英文）。
@@ -59,7 +59,8 @@ dependencyResolutionManagement {
 }
 ```
 
-然后选一个模块（会带上它下面的模块；把 `<tag>` 换成发布标签，例如 `v1.1.0`）：
+然后选一个模块（会带上它所依赖的模块：`idcard-ppocr` 包含 `idcard-scanner` 和 `idcard-core`；把
+`<tag>` 换成发布标签，例如 `v1.1.1`）：
 
 ```kotlin
 implementation("com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:idcard-ppocr:<tag>")
@@ -76,8 +77,8 @@ Android 模块要求 minSdk 26、compileSdk 34 或更高。API 和约定见
 
 ## 隐私
 
-只申请相机权限；无网络、无统计、无崩溃上报，关闭备份。全程 `FLAG_SECURE`，身份证号默认打码，
-离开 app 即清空结果。详见 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。
+只申请相机权限；无网络、无统计、无崩溃上报，关闭备份。全程 `FLAG_SECURE`，身份证号点按前打码
+（可选的"调试信息"浮层会显示原始 OCR 文字，包括完整号码），离开 app 即清空结果。详见 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。
 
 ## 用途
 

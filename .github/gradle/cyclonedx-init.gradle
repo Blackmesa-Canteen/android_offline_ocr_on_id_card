@@ -1,8 +1,10 @@
-// Gradle init script used only by .github/workflows/release.yml to generate a CycloneDX SBOM
+// Gradle init script used by .github/workflows/ci.yml and release.yml to generate a CycloneDX SBOM
 // without touching the project's own build files:
 //   ./gradlew cyclonedxBom --init-script .github/gradle/cyclonedx-init.gradle
 // Documented by the plugin: https://github.com/CycloneDX/cyclonedx-gradle-plugin#apply-the-plugin-from-an-initialization-script
 // Dependabot cannot see this version; bump it by hand when updating the plugin.
+// Gradle init 脚本，由 .github/workflows/ci.yml 和 release.yml 用来生成 CycloneDX SBOM，不改动项目自己的
+// 构建文件（命令和插件文档见上）。Dependabot 看不到此版本；更新插件时请手动升级。
 import org.cyclonedx.gradle.CyclonedxPlugin
 
 initscript {

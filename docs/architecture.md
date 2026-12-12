@@ -5,7 +5,7 @@ English | [简体中文](architecture.zh-CN.md)
 How the app turns camera frames into the fields on both sides of a Chinese resident ID card,
 without the frame or the text ever leaving the phone's memory.
 
-> Status: this describes 1.0.0. Parts marked *(planned)* are not implemented yet. Recognition has
+> Status: this describes 1.1.1. Parts marked *(planned)* are not implemented yet. Recognition has
 > been checked on one phone (Pixel 10a, Android 17) with the fictional demo card only; accuracy on
 > real cards has not been measured.
 
@@ -44,7 +44,9 @@ flowchart LR
     subgraph Device["Android device (no network)"]
         direction LR
         CAM["CameraX<br/>Preview + ImageAnalysis"] --> CROP["Crop to card guide"]
-        CROP --> QUAD["Find card corners<br/>+ homography to ID-1 ratio"]
+        CROP --> STEADY{"Phone steady?"}
+        STEADY -- "no: hint the user" --> CAM
+        STEADY -- yes --> QUAD["Find card corners<br/>+ homography to ID-1 ratio<br/>(app: not found, use the crop as is)"]
         QUAD --> GATE{"Sharp enough?<br/>No glare on fields?"}
         GATE -- "no: hint the user" --> CAM
         GATE -- yes --> ENG
@@ -54,8 +56,9 @@ flowchart LR
             POST --> WARP["Per-line perspective crop<br/>OpenCV warpPerspective"]
             WARP --> REC["Text recognition<br/>PP-OCRv5 mobile rec + CTC"]
         end
-        ENG -- "TextLines<br/>text, confidence, box" --> PARSE["IdCardFrontParser"]
-        PARSE --> VOTE["FrameVoter<br/>N of last M frames"]
+        ENG -- "TextLines<br/>text, confidence, box" --> SIDE["CardSideDetector<br/>+ drop lines outside the field areas"]
+        SIDE --> PARSE["IdCardFrontParser<br/>or IdCardBackParser"]
+        PARSE --> VOTE["FrameVoter or BackFrameVoter<br/>N of last M frames"]
         VOTE -- "complete" --> UI["Result screen<br/>masked ID, FLAG_SECURE"]
     end
     APK[("APK assets<br/>*.onnx + dictionary")] -.loaded once.-> ENG
@@ -85,20 +88,20 @@ without touching the scanner or the parser.
 | Module | Kind | Package `io.github.blackmesacanteen.idcardocr.` | Public API (what a consumer uses) |
 | ------ | ---- | ----------------------------------------------- | --------------------------------- |
 | `:idcard-core` | Kotlin/JVM library | `core.geometry`, `core.ocr`, `core.idcard` | `Point`, `Quad`, `TextLine`; `CardLayout`; `IdNumber` (+ `IdNumberResult`, `IdNumberError`, `InvalidIdNumber`), `Gender`, `IdCardFront` (+ `ParseWarning`), `IdCardFrontParser`, `FrameVoter` (+ `VoteResult`, `PartialResult`, `FieldVote`, `CardField`); back: `IdCardBack` (+ `ValidityPeriod`, `ValidityEnd`, `BackWarning`, `BackField`), `IdCardBackParser`, `BackFrameVoter` (+ `BackVoteResult`, `BackPartialResult`); `CardSide`, `CardSideDetector` |
-| `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`, `MotionGate`; defaults `PassThroughRectifier`, `AcceptAllGate`, `AlwaysSteady`; use case `IdCardScanner` with `ScanMode`, `ScanResult`, `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
+| `:idcard-scanner` | Android library | `scanner` | Ports `OcrEngine`, `CardRectifier`, `FrameQualityGate`, `MotionGate`; defaults `PassThroughRectifier`, `AcceptAllGate`, `AlwaysSteady`; decorator `FallbackCardRectifier`; use case `IdCardScanner` with `ScanMode`, `ScanResult`, `ScanProgress`, `FrameQuality`, `FrameHint`, `RectifiedCard` |
 | `:idcard-ppocr` | Android library | `ppocr` | `PpOcrEngine` (an `OcrEngine`: PP-OCRv5 on ONNX Runtime, + `OcrStageTimings`), `OpenCvCardRectifier` (a `CardRectifier`) and `OpenCvQualityGate` (a `FrameQualityGate`) |
 | `:app` | Android application | root, `scan`, `ui`, `ocr` | none: the sample app. Compose screens, CameraX binding, crop to the on-screen guide, `ScanViewModel`, the engine factory (`createOcrEngine`), the open-source licences screen |
 
 - **`:idcard-core`** uses only the Kotlin standard library and `java.time`. Everything in it is
-  immutable or documented as single-threaded (`FrameVoter`), and every value type masks personal
+  immutable or documented as single-threaded (`FrameVoter`, `BackFrameVoter`), and every value type masks personal
   data in `toString()`. `Ethnicity` and the parser's helpers are `internal`.
 - **`:idcard-scanner`** depends on `:idcard-core` (as `api`, since its signatures use core types)
   and on the Android SDK for `Bitmap`; no AndroidX, CameraX, Compose, ONNX Runtime or OpenCV.
   `IdCardScanner.process(frame)` runs one frame through motion gate → rectify → quality gate →
-  OCR → parse → weighted vote and returns `Rejected(hint)`,
-  `InProgress(stableFields, required, partial)`, `Complete(card)` or, 15 s
-  (`DEFAULT_TIMEOUT_MILLIS`, a constructor parameter) after the first accepted frame,
-  `TimedOut(partial, missing, lastHint)`. It is single-threaded by contract, never logs, and owns the bitmaps it
+  OCR → side detection → field-area filter → front or back parser → weighted vote and returns
+  `Rejected(hint)`, `InProgress`, `SideComplete` (in `ScanMode.BOTH`, after the first side),
+  `Complete(result)` or, 15 s (`DEFAULT_TIMEOUT_MILLIS`, a constructor parameter) after a side's
+  first accepted frame, `TimedOut`. It is single-threaded by contract, never logs, and owns the bitmaps it
   creates (the rectified card) but never the caller's frame; the KDoc states these contracts.
 - **`:idcard-ppocr`** depends on `:idcard-scanner` (as `api`), ONNX Runtime
   (`com.microsoft.onnxruntime:onnxruntime-android:1.32.0`) and OpenCV (`org.opencv:opencv:4.14.0`).
@@ -124,6 +127,7 @@ val scanner = IdCardScanner(engine = MyOcrEngine())   // on the analysis thread
 when (val progress = scanner.process(croppedFrame)) {
     is ScanProgress.Complete -> show(progress.card)
     is ScanProgress.InProgress -> showProgress(progress.partial)   // leading values, ✓ or …
+    is ScanProgress.SideComplete -> askForSide(progress.next)   // only in ScanMode.BOTH
     is ScanProgress.Rejected -> showHint(progress.hint)
     is ScanProgress.TimedOut -> showIncomplete(progress.partial, progress.missing)
 }
@@ -133,7 +137,8 @@ scanner.close()                                       // also closes MyOcrEngine
 The engine must follow the `OcrEngine` contract: called on one background thread, reads the image
 only during the call (no recycling, no retained reference), returns boxes in the image's pixel
 coordinates, and keeps frames and text in memory only (no storage, no logs, no network). A
-`CardRectifier` or `FrameQualityGate` is plugged in the same way through the constructor.
+`CardRectifier`, `FrameQualityGate` or `MotionGate` is plugged in the same way through the
+constructor.
 
 ### Public API discipline
 
@@ -176,8 +181,8 @@ The three libraries are published on [JitPack](https://docs.jitpack.io/building/
 tags (`jitpack.yml` runs `./gradlew publishToMavenLocal` with JDK 21). Coordinates:
 `com.github.Blackmesa-Canteen.android_offline_ocr_on_id_card:<module>:<tag>`; JitPack's
 multi-module convention is `com.github.User.Repo:Module:Tag`. On JitPack the version is the tag
-(`VERSION`), elsewhere `VERSION_NAME`. `:idcard-core` publishes a jar with sources and javadoc
-jars; the Android modules publish the release AAR with sources. Each POM lists the next module
+(`VERSION`), elsewhere `VERSION_NAME`. `:idcard-core` publishes a jar with a sources jar (its
+javadoc jar is empty: the KDoc is in the sources jar); the Android modules publish the release AAR with sources. Each POM lists the next module
 inward as a compile dependency, ONNX Runtime and OpenCV as runtime dependencies of
 `:idcard-ppocr`. The `:idcard-ppocr` AAR contains the models, `consumer-rules.pro` (R8 keep rules
 for ONNX Runtime and OpenCV) and the manifest that removes ONNX Runtime's telemetry provider and
@@ -195,33 +200,43 @@ sequenceDiagram
     autonumber
     participant C as CameraX analyzer thread (ScanViewModel)
     participant S as IdCardScanner
-    participant R as CardRectifier + FrameQualityGate
+    participant G as MotionGate, CardRectifier, FrameQualityGate
     participant E as OcrEngine
-    participant PV as IdCardFrontParser + FrameVoter
+    participant P as CardSideDetector, parsers, voters
     participant UI as Compose UI
 
     C->>C: ImageProxy → Bitmap, rotate, crop to guide, imageProxy.close()
     C->>S: process(crop)
-    S->>R: rectify(crop), check(card)
-    opt no card, or frame rejected
+    S->>G: isSteady(), rectify(crop), check(card)
+    opt phone moving, no card, or frame rejected
         S-->>C: Rejected(hint)
         C->>UI: show the hint (hold still, tilt to avoid glare)
     end
     S->>E: recognize(card)
     E->>E: det → boxes → sort → crops → rec
-    E-->>S: List<TextLine>
+    E-->>S: text lines (TextLine)
     S->>S: recycle the rectified card if it is a new bitmap
-    S->>S: side from the labels; if rectified, drop lines outside the field areas
-    S->>PV: parse(lines), add(result, weight = sharpness)
-    S-->>C: InProgress(stable, required) or Complete(card)
+    S->>P: detect the side from the labels
+    opt the side shown is already read
+        S-->>C: Rejected(TURN_CARD)
+        C->>UI: show the hint (turn the card)
+    end
+    S->>S: if rectified, drop lines outside the field areas of that side
+    S->>P: front or back parser, then its voter (weight = sharpness)
+    S-->>C: InProgress, SideComplete, Complete or TimedOut
     C->>C: crop.recycle()
-    alt Complete
-        C->>UI: show the result (in memory)
+    alt Complete or TimedOut
+        C->>UI: show the result (in memory), the ID number masked until tapped
         Note over C,UI: the camera is unbound while the result is shown
+    else SideComplete
+        C->>UI: ask for the other side
     else InProgress
         C->>UI: update progress
     end
 ```
+
+Once the first frame has been accepted, every call also checks the time-out (default 15 s per
+side, also for a rejected frame) and returns `TimedOut` with what was read so far.
 
 `ImageAnalysis` uses `STRATEGY_KEEP_ONLY_LATEST`, so a slow phone drops frames instead of
 queueing them. The scanner (and with it the engine) is created once on the analysis thread and
@@ -251,10 +266,10 @@ ONNX Runtime runs on the CPU with 4 intra-op threads per session, 1 inter-op thr
 execution and all graph optimisations (`ALL_OPT`). Both models are read from the APK's assets as
 bytes when the engine is created, on the analysis thread, and both sessions are closed in
 `close()`. OpenCV's native library is loaded once per process with `OpenCVLoader.initLocal()`.
-`PpOcrEngine.lastTimings` reports the det, post-process and rec times of the last call and the
+`PpOcrEngine.lastTimings` reports the det, post-process (with sorting and line crops) and rec times of the last call and the
 recogniser's work (detected and returned lines, batches, total padded input width), numbers only;
 debug builds of the app log them, with the rectify, gate and parse times, at most once per
-second (`ScanTimings`).
+second (log tag `ScanTimings`).
 
 **Execution provider.** XNNPACK (`SessionOptions.addXnnpack`, present in
 `onnxruntime-android` 1.32.0; configured as ONNX Runtime's
@@ -467,13 +482,13 @@ n = 9).
 ```mermaid
 flowchart TD
     L["TextLines"] --> R["Group into rows by box y-centre"]
-    R --> LB{"Row has a label?<br/>姓名 性别 民族 出生 住址 公民身份号码"}
+    R --> ID["ID number first, by content (no label needed):<br/>bottom-most run of 15 or more digit-like characters,<br/>OCR look-alikes (O→0, I→1, …) repaired only if the GB 11643 checksum then passes"]
+    ID --> LB{"Row has a label?<br/>姓名 性别 民族 出生 住址"}
     LB -- yes --> F["Value = rest of the label box<br/>or the next box in the row"]
-    LB -- no --> G["Fallbacks: name-like text in the top rows,<br/>known ethnicity, 18-character ID-like text"]
-    F --> ADDR["Address = rows between 住址 and the ID number row,<br/>left of the photo"]
+    LB -- no --> G["Fallbacks: the row above the gender row as the name,<br/>the text after 族 on the gender row as the ethnicity"]
+    F --> ADDR["Address = up to 4 rows from 住址 down to the ID number row<br/>(or the 公民身份号码 label), left of the photo"]
     G --> ADDR
-    ADDR --> ID["IdNumber: repair OCR look-alikes (O→0, I→1, …)<br/>only if the GB 11643 checksum then passes"]
-    ID --> X["Cross-checks: birth date and gender<br/>from the number vs printed fields → warnings"]
+    ADDR --> X["Cross-checks: birth date and gender<br/>from the number vs printed fields → warnings"]
     X --> OUT["IdCardFront"]
 ```
 
@@ -506,8 +521,9 @@ row that looks like the value (an authority ending in 公安局 or 分局, a dat
 tolerates misread date separators. It checks the period against the Resident Identity Card Law,
 art. 5 (5, 10 or 20 years, or long-term) and reports `BackWarning`s for a period of another length,
 a start before 1984 (the first issue year) or in the future, and an expired card; it never drops
-a field because of a warning. `BackFrameVoter` votes on the back like `FrameVoter` does on the
-front; both share the internal `VoteWindow`.
+a field because of a warning. `BackFrameVoter` votes on the back with the same rules as
+`FrameVoter` on the front (it uses the internal `VoteWindow`; `FrameVoter` keeps its own
+equivalent window).
 
 `IdCardScanner` takes a `ScanMode`: `FRONT` (the default), `BACK` or `BOTH`. Each frame goes to
 the side `CardSideDetector` finds by counting each side's printed labels; a frame without labels
@@ -550,9 +566,9 @@ pattern; the filter is a guard for cards and lighting that do, covered by unit t
 hand-written lines (for example, photo noise that merged into the name and address rows when the
 ID number row was unreadable, so the parser could not locate the photo by itself).
 
-A card rectified upside down has every line outside the areas and yields nothing; without the
-filter such a frame is not readable either (there is no text-line orientation model), so the
-voter simply waits for an upright frame.
+A card rectified upside down yields nothing useful: there is no text-line orientation model, so
+its lines are not read as text, and the filter keeps only the few that happen to fall into an
+area. The voter simply waits for an upright frame.
 
 ### Frame quality
 
@@ -565,8 +581,8 @@ voter simply waits for an upright frame.
 | Sharpness | variance of the 3 × 3 Laplacian on the grey card | reject below 25; vote weight = variance / 150, at most 1 | Pech-Pacheco et al., ICPR 2000; Pertuz et al., Pattern Recognition 2013; [evaluation](#evaluation) |
 | Resolution | the app requests 1280 × 720 for `ImageAnalysis` (closest lower, then higher, if unavailable) instead of CameraX's 640 × 480 default | card ≈ 650 px wide in portrait | [evaluation](#evaluation): degraded below ≈ 420 px, fine from 600 px |
 | Low-light contrast (CLAHE) | not used | — | [evaluation](#evaluation): CLAHE on the L channel (clip 2.0, 8 × 8 tiles) lowered exact match over the six fields from 80.9 % to 78.4 %; on dark frames it helped only the darkest level (n = 8) and hurt the others. Gamma correction was not evaluated |
-| Motion | `MotionGate` port, asked before the rectifier; the app's `MotionMonitor` reads the gyroscope (accelerometer without one) at `SENSOR_DELAY_GAME`, no permission, registered only while the scan screen is started; a frame is skipped with "hold still" if the angular speed exceeded 0.35 rad/s in the last 150 ms | 0.35 rad/s (≈ 20°/s), 150 ms; untuned | [evaluation](#evaluation): motion blur raised the character error rate to 0.36–0.75 at severity 2–3 |
-| Exposure and stabilisation | Camera2 interop on preview and analysis: a fixed 30 fps `CONTROL_AE_TARGET_FPS_RANGE` from the camera's ranges (caps the exposure at about 33 ms; "too dark" suggests the torch), optical stabilisation when the camera lists it. Video stabilisation stays off: it crops and shifts frames, so the analysis frame would no longer match the guide | — | — |
+| Motion | `MotionGate` port, asked before the rectifier; the app's `MotionMonitor` reads the gyroscope (accelerometer without one) at `SENSOR_DELAY_GAME`, no permission, registered only while the scan screen is started; a frame is skipped with "hold still" if the angular speed exceeded 0.35 rad/s (accelerometer: 0.8 m/s² of linear acceleration) in the last 150 ms | 0.35 rad/s (≈ 20°/s) or 0.8 m/s², 150 ms; untuned | [evaluation](#evaluation): motion blur raised the character error rate to 0.36–0.75 at severity 2–3 |
+| Exposure and stabilisation | Camera2 interop on preview and analysis: a fixed 30 fps `CONTROL_AE_TARGET_FPS_RANGE` from the camera's ranges when offered (else the lowest fixed range above 30, else the range with the highest lower bound up to 30) (caps the exposure at about 33 ms; "too dark" suggests the torch), optical stabilisation when the camera lists it. Video stabilisation stays off: it crops and shifts frames, so the analysis frame would no longer match the guide | — | — |
 | Focus and metering | `FocusMeteringAction` (AF + AE, no auto-cancel) on the guide's region in the analysis frame, repeated every 5 s and on a tap | — | — |
 
 Why the motion check is a port of the scanner and not a check in the app before `process`: the
@@ -595,7 +611,7 @@ measured on.
 | Data left in memory | Results (and partial votes) are cleared when the app goes to the background, though not on a configuration change such as rotation |
 | Tampered model or library | Model URLs pinned to a commit and checked by SHA-256 at build time; Gradle dependency verification pins the SHA-256 of ONNX Runtime, OpenCV and the JavaCPP test libraries; other Maven artifacts are trusted by version ([dependency-verification.md](dependency-verification.md)) |
 | Telemetry in a dependency | ONNX Runtime's telemetry provider and its network permissions are removed from the merged manifest, and its telemetry events are disabled at run time (see [OCR engine](#ocr-engine)) |
-| A dependency adds network access or a background component | `check` runs `checkDebugMergedManifest` and `checkReleaseMergedManifest` in `:app`: the build fails if the merged manifest requests any permission other than `CAMERA` and the app's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (from androidx.core), or declares a provider, service or receiver outside the app's package that is not on an explicit allow-list (`androidx.startup.InitializationProvider`, `androidx.camera.core.impl.MetadataHolderService`, `androidx.profileinstaller.ProfileInstallReceiver`), or an App Startup initialiser not on its allow-list (emoji2 `EmojiCompatInitializer`, lifecycle `ProcessLifecycleInitializer`, `ProfileInstallerInitializer`). The error names each offending entry |
+| A dependency adds network access or a background component | `check` runs `checkDebugMergedManifest` and `checkReleaseMergedManifest` in `:app`: the build fails if the merged manifest requests any permission other than `CAMERA` and the app's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (from androidx.core), or declares a provider, service or receiver outside the app's package that is not on an explicit allow-list (`androidx.startup.InitializationProvider`, `androidx.camera.core.impl.MetadataHolderService`, `androidx.profileinstaller.ProfileInstallReceiver`), or an App Startup initialiser not on its allow-list (lifecycle `ProcessLifecycleInitializer`, `ProfileInstallerInitializer`; emoji2's `EmojiCompatInitializer` is removed in the app manifest so it cannot download fonts). The error names each offending entry |
 
 ### Legacy app (v0.2.0-alpha and earlier)
 
@@ -655,7 +671,8 @@ certificate fingerprint, so a debug-signed build cannot be published by mistake.
   scanner is tested through fake ports: a fake engine returns hand-written `TextLine`s. Its frame
   logic is generic over the image type internally (`ScanPipeline<I>`), because `Bitmap` cannot be
   created in a plain JVM test; `IdCardScanner` instantiates it with `Bitmap`, so no Robolectric is
-  needed.
+  needed. `:app` has JVM tests for its pure logic (guide geometry, camera tuning, motion window,
+  frame probe, incomplete-scan reasons, the remembered engine factory).
 - **JVM unit tests of `:idcard-ppocr`** run the real OpenCV and ONNX Runtime code: the Android
   AARs are replaced on the unit-test classpath by the same releases built for linux-x86_64
   (OpenCV 4.14.0 from JavaCPP Presets, which contains the official `org.opencv` Java API, and the
@@ -683,9 +700,9 @@ certificate fingerprint, so a debug-signed build cannot be published by mistake.
   row, numbers only (logcat tag `DemoCardBenchmark`). It runs in a blank activity of the test
   APK so the process is in the foreground; on a locked phone the numbers are still much higher
   than in the app, so compare settings, not absolute times.
-- The only ID card image in the repository is the maintainer-approved fictional demo card
-  `testdata/demo-card/front.png` (see its README), wired into the androidTest assets of
-  `:idcard-ppocr` in place. Other test images are generated shapes, probability maps and plain
+- The only ID card images in the repository are the two sides of the maintainer-approved
+  fictional demo card, `testdata/demo-card/front.png` and `back.png` (see its README), wired into
+  the androidTest assets of `:idcard-ppocr` in place, and the screenshots in `docs/images/`. Other test images are generated shapes, probability maps and plain
   text.
 - **On-device checks** are done by the maintainer with their own card and images that stay on
   their machine.

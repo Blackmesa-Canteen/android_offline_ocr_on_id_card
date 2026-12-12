@@ -38,11 +38,13 @@ Gradle 按 `gradle/verification-metadata.xml` 中的 SHA-256 值校验处理证�
   （[dependabot-core#1996](https://github.com/dependabot/dependabot-core/issues/1996)）。锁定所有
   构件会让每个 Gradle Dependabot PR 的 CI 失败，补丁和次版本更新也就无法自动合并。
 - **其余依赖来自不允许替换已发布版本的仓库**（Maven Central、Google Maven），其范围在
-  `settings.gradle.kts` 中限定。
+  `settings.gradle.kts` 中限定；另以 Gradle Plugin Portal 作为插件标记和 SBOM init 脚本所用
+  CycloneDX 插件的后备仓库。
 
 ## Dependabot
 
-- 被信任依赖的补丁和次版本更新不涉及此文件，照常自动合并（AGENTS.md 第 5 节）。
+- 被信任依赖的补丁和次版本更新不涉及此文件，会自动合并，但 `dependabot-auto-merge.yml` 留给人处理的
+  除外（AGP、Kotlin 和 `kotlinx`、Gradle wrapper；AGENTS.md 第 5 节）。
 - `com.microsoft.onnxruntime`、`org.opencv` 或 `org.bytedeco` 的更新会让 `Test, lint, assemble`
   失败，提示 "Dependency verification failed"（报告中为 "Checksums are missing from verification
   metadata"）。这是预期行为。`.github/dependabot.yml` 把这些 group 排除在合并的
@@ -97,11 +99,11 @@ Gradle 按 `gradle/verification-metadata.xml` 中的 SHA-256 值校验处理证�
 
 ## 不覆盖的范围
 
-- **被信任的 group**，包括 Android Gradle Plugin、Kotlin 及其他构建插件：Maven Central 或
-  Google Maven 上被替换的版本，或本地 Gradle 缓存中被修改的文件，都不会被发现。
+- **被信任的 group**，包括 Android Gradle Plugin、Kotlin 及其他构建插件：Maven Central、
+  Google Maven 或 Gradle Plugin Portal 上被替换的版本，或本地 Gradle 缓存中被修改的文件，都不会被发现。
 - **任何依赖的新版本**：以真实名称发布的恶意版本在首次使用时即被信任。
 - **锁定文件的首次使用信任：** Central 的 `.sha1`/`.sha256` 来自同一服务器，因此交叉核对能发现
   损坏或被调换的下载，不能发现被攻破的发布者。
-- **Gradle 依赖解析之外：** OCR 模型（SHA-256 在构建脚本中，[models.md](models.md)）、Gradle
+- **Gradle 依赖解析之外：** OCR 模型（SHA-256 在构建脚本中，[models.md](models.md)（英文））、Gradle
   发行版（`distributionSha256Sum`）、JDK、Android SDK 软件包和 GitHub Actions（按 commit SHA
   锁定）。

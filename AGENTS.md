@@ -51,7 +51,9 @@ JDK 21 and the Android SDK. The first build downloads the OCR models (network ne
 ```
 
 Report the exact command, its exit code and the test counts, not adjectives. That command is the
-required CI check (`Test, lint, assemble` in `.github/workflows/ci.yml`); `check` runs the unit
+main step of the required CI check (`Test, lint, assemble` in `.github/workflows/ci.yml`), which
+also builds the SBOM (`./gradlew cyclonedxBom --init-script .github/gradle/cyclonedx-init.gradle`;
+run it too after a dependency change); `check` runs the unit
 tests, lint and the public-API checks. After an intended public-API change, run
 `./gradlew updateKotlinAbi` and commit the updated `*/api/*.api` dumps. Instrumented tests
 (`./gradlew connectedDebugAndroidTest`) need a device and are not run in CI; say whether you ran
@@ -63,8 +65,8 @@ only be checked by the maintainer: say so instead of claiming it.
 - A user-visible change: `CHANGELOG.md` under `## [Unreleased]`.
 - A change to the pipeline, the parser or a privacy control: `docs/architecture.md`, and
   `SECURITY.md` if it changes what the app protects against.
-- A model, dictionary or dependency change: `docs/third-party-notices.md` and the model table in
-  `docs/development.md`.
+- A model, dictionary or dependency change: `docs/third-party-notices.md`, `docs/models.md` and
+  the model table in `docs/development.md`.
 - A change to `release.yml`: `docs/verifying-releases.md` and section 6.
 - A change to what Dependabot proposes or auto-merges: `.github/dependabot.yml`,
   `.github/workflows/dependabot-auto-merge.yml` and section 5, together.
@@ -84,7 +86,7 @@ only be checked by the maintainer: say so instead of claiming it.
 - Tests: `<module>/src/test/` (JVM, with fakes); instrumented tests in
   `<module>/src/androidTest/`.
 - Docs: `docs/architecture.md` (design), `docs/development.md` (build, models, toolchain),
-  `docs/third-party-notices.md`, `docs/verifying-releases.md`, `docs/dependency-verification.md`.
+  `docs/models.md` (model sources and updates), `docs/third-party-notices.md`, `docs/verifying-releases.md`, `docs/dependency-verification.md`.
 - `.github/workflows/`: `ci.yml`, `codeql.yml`, `dependency-review.yml`, `scorecard.yml`,
   `release.yml`, `dependabot-auto-merge.yml`.
 
@@ -92,14 +94,16 @@ only be checked by the maintainer: say so instead of claiming it.
 
 - **Schedule:** Dependabot, weekly, for Gradle and GitHub Actions, after a 7-day cooldown
   (security updates are not delayed). Patch and minor updates arrive grouped
-  (`gradle-minor-patch`, `github-actions`); each major update gets its own PR.
+  (`gradle-minor-patch`, `github-actions`). Kotlin (with its plugins and `kotlinx`) and the Android
+  Gradle Plugin each have their own group, for every update type. ONNX Runtime, OpenCV,
+  `org.bytedeco` and the Gradle wrapper get one PR each; every other major update gets its own PR.
 - **Auto-merged:** patch and minor updates. `dependabot-auto-merge.yml` approves the PR and
   enables auto-merge (squash); GitHub merges it after `Test, lint, assemble`,
   `Analyze (java-kotlin)` and `Dependency review` pass. The workflow refuses if those three checks
   are not required on `main`, and turns auto-merge off when anyone other than Dependabot pushes to
   the PR.
 - **Waits for a human** (the workflow leaves a comment): every major update, and any update of the
-  Android Gradle Plugin, Kotlin, the Gradle wrapper, ONNX Runtime, OpenCV or `org.bytedeco` (its
+  Android Gradle Plugin, Kotlin (and `kotlinx`), the Gradle wrapper, ONNX Runtime, OpenCV or `org.bytedeco` (its
   unit-test build). ONNX Runtime and OpenCV change what the model sees or computes, so the
   maintainer checks recognition on a device first.
 - **Checksums:** `gradle/verification-metadata.xml` pins the SHA-256 of `com.microsoft.onnxruntime`,

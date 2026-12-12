@@ -2,7 +2,7 @@
 
 ## Summary / 概述
 
-<!-- What and why; link issues (Fixes #123). / 改了什么、为什么；关联 issue。 -->
+<!-- What and why; link issues (Fixes #123). / 改了什么、为什么；关联 issue（Fixes #123）。 -->
 
 ## Checklist / 检查清单
 

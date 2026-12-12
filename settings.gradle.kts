@@ -5,8 +5,8 @@
 //   Guava, Dagger, AutoValue, Gson and protobuf are on Maven Central), so Google Maven is asked
 //   for it but cannot be exclusive.
 // - Maven Central for everything else.
-// The Gradle Plugin Portal is not listed: every plugin used here resolves from Google Maven or
-// Maven Central.
+// The Gradle Plugin Portal is only a fallback for plugin markers (see below).
+// Gradle Plugin Portal 仅作为插件标记的备用源（见下文）。
 pluginManagement {
     repositories {
         exclusiveContent {

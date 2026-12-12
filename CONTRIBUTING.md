@@ -32,7 +32,8 @@ protection and Dependabot auto-merge refer to these job names.
 
 ## Dependencies and models
 
-New dependencies come from Google Maven or Maven Central, with the reason in the pull request.
+New dependencies come from Google Maven or Maven Central (Gradle plugins may also resolve from
+the Gradle Plugin Portal), with the reason in the pull request.
 A model change (URL, revision or SHA-256) gets its own pull request naming the source; the
 maintainer checks it on a device before merging. Dependabot rules: [AGENTS.md](AGENTS.md#5-dependency-maintenance).
 

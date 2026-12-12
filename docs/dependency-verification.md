@@ -42,12 +42,14 @@ The rule, in `<trusted-artifacts>`:
   every artifact would make every Gradle Dependabot PR fail CI and stop the auto-merge of patch
   and minor updates.
 - **The rest comes from repositories that do not replace a published version** (Maven Central,
-  Google Maven), scoped in `settings.gradle.kts`.
+  Google Maven), scoped in `settings.gradle.kts`, plus the Gradle Plugin Portal as a fallback for
+  plugin markers and for the CycloneDX plugin of the SBOM init script.
 
 ## Dependabot
 
-- Patch and minor updates of trusted dependencies do not touch this file and are auto-merged as
-  before (AGENTS.md, section 5).
+- Patch and minor updates of trusted dependencies do not touch this file and are auto-merged,
+  except those `dependabot-auto-merge.yml` holds for a human (AGP, Kotlin and `kotlinx`, the
+  Gradle wrapper; AGENTS.md, section 5).
 - An update of `com.microsoft.onnxruntime`, `org.opencv` or `org.bytedeco` fails
   `Test, lint, assemble` with "Dependency verification failed" (the report says "Checksums are
   missing from verification metadata"). That is expected. `.github/dependabot.yml` keeps these
@@ -104,7 +106,7 @@ failures without failing; use it only to collect information, never in CI.
 ## What is not covered
 
 - **Trusted groups**, including the Android Gradle Plugin, Kotlin and other build plugins: a
-  replaced version on Maven Central or Google Maven, or a modified file in the local Gradle cache,
+  replaced version on Maven Central, Google Maven or the Gradle Plugin Portal, or a modified file in the local Gradle cache,
   is not detected.
 - **New versions** of anything: a malicious release under a real name is trusted on first use.
 - **Trust on first use for the pinned files:** Central's `.sha1`/`.sha256` come from the same

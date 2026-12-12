@@ -64,8 +64,9 @@ compatible with the configuration cache.
 2. Get its SHA-256: the LFS `oid` from the Hugging Face API above, and independently
    `curl -L <url> | sha256sum` on a machine you trust. Both must match.
 3. Change the URL and the SHA-256 in `idcard-ppocr/build.gradle.kts` (`fetchOcrModels`), and the
-   revision in the licence text (`idcard-ppocr/src/main/assets/ppocr/licenses/paddleocr.txt`)
-   and in this file.
+   revision in the licence text (`idcard-ppocr/src/main/assets/ppocr/licenses/paddleocr.txt`),
+   in this file, and the same values in `docs/development.md`, `docs/third-party-notices.md` and
+   `tools/eval/pipeline.py`.
 4. For a new recognition model, compare its dictionary with the `character_dict` in its
    `inference.yml`, and check that the output has dictionary size + 2 classes
    (`PpOcrPipelineTest` fails otherwise). For a new detection model, check that its
